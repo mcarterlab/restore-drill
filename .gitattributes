@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.enc binary
+*.tar.gz binary
+*.db binary

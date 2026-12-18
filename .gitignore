@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+# snapshots, keys and demo output are never repo content
+*.enc
+*.tar.gz
+manifest.json
