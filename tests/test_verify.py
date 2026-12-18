@@ -120,6 +120,16 @@ class VerifyTest(unittest.TestCase):
         conn.close()
         self.assertEqual(verify.logical_hash(a), verify.logical_hash(b))
 
+    def test_check_details_never_break_the_line(self):
+        enc = os.path.join(self.snap_dir, snap.ARCHIVE)
+        with open(enc, "r+b") as f:
+            data = f.read()
+            f.seek(len(data) // 2)
+            f.write(bytes([data[len(data) // 2] ^ 0xFF]))
+        rep = self._verify()
+        for name, _ok, detail in rep["checks"]:
+            self.assertNotIn("\n", detail, name)
+
     def test_safe_extract_refuses_a_traversal_member(self):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:

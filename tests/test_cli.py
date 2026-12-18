@@ -21,7 +21,7 @@ class CliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        self.db = fixture.make_db(os.path.join(self.dir, "app.db"))
+        self.db = fixture.make_db(os.path.join(self.dir, "app.db"), users=4, notes=9)
         self.files = fixture.make_files(os.path.join(self.dir, "files"))
         self.key = os.path.join(self.dir, "key")
         self.d1 = os.path.join(self.dir, "dest-a")

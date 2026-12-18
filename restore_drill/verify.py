@@ -47,6 +47,11 @@ def logical_hash(db_path):
     return h.hexdigest()
 
 
+def _brief(value, limit=70):
+    """One short line, whatever the engine handed back."""
+    return " ".join(str(value).split())[:limit]
+
+
 def latest_snapshot(root):
     """The newest snapshot directory under `root`, or None."""
     if not os.path.isdir(root):
@@ -112,7 +117,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                     _safe_extract(tar, work)
                 unpacked = os.path.isfile(db_path)
             except Exception as e:                  # noqa: BLE001
-                unpack_detail = str(e)[:90]
+                unpack_detail = _brief(e, 90)
         rep["checks"].append(("decrypts and unpacks", unpacked, unpack_detail))
 
         restored = os.path.isfile(db_path)
@@ -128,9 +133,9 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                 finally:
                     conn.close()
             except sqlite3.DatabaseError as e:
-                integrity = "error: %s" % str(e)[:60]
+                integrity = "error: %s" % _brief(e, 60)
         rep["checks"].append(("integrity_check is ok", integrity == "ok",
-                              str(integrity)))
+                              _brief(integrity)))
 
         # 4 - the manifest's row counts, counted again on the restore
         if restored:
@@ -152,7 +157,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                 restored_hash = logical_hash(db_path)
             except sqlite3.DatabaseError as e:
                 rep["checks"].append(("content equals the live database", False,
-                                      "unreadable: %s" % str(e)[:60]))
+                                      "unreadable: %s" % _brief(e, 60)))
             else:
                 rep["live_compared"] = True
                 rep["checks"].append(("content equals the live database",
