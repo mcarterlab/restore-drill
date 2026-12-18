@@ -1,0 +1,224 @@
+"""Snapshot a live SQLite database into an encrypted archive, with a manifest.
+
+The properties this module exists to guarantee, in the order they matter:
+
+- **The copy is consistent, not torn.** The snapshot goes through SQLite's online
+  backup API, so it is a valid database even while the application is writing.
+  Copying ``app.db`` with ``cp`` while it is open is how a database ends up as a
+  backup that is the right size and unusable.
+- **The copy is checked before it is stored.** ``PRAGMA integrity_check`` and the
+  per-table row counts run against the snapshot itself and are recorded, so the
+  drill later has something to compare against that was not read back out of the
+  archive it is checking.
+- **The destination is a different device.** By default a destination on the same
+  filesystem as the source is refused: two copies on one disk survive an accidental
+  delete and nothing else. ``allow_same_device`` exists for a demo or a one-disk
+  laptop, and the fact is recorded in the manifest rather than quietly dropped.
+- **Pruning is bounded and reported.** Old snapshots are removed down to ``keep`` and
+  the count is returned; silent pruning is how a backup job eats its only good copy.
+"""
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tarfile
+import tempfile
+import time
+
+from . import crypto
+
+SCHEMA_VERSION = 1
+DEFAULT_KEEP = 20
+ARCHIVE = "snapshot.tar.gz.enc"
+MANIFEST = "manifest.json"
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _quote(name):
+    return '"%s"' % name.replace('"', '""')
+
+
+def table_counts(conn):
+    out = {}
+    for (name,) in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+        out[name] = conn.execute(
+            "SELECT count(*) FROM %s" % _quote(name)).fetchone()[0]
+    return out
+
+
+def device_of(path):
+    """A stable identity for the filesystem holding `path` (the path need not exist)."""
+    p = os.path.abspath(path)
+    while not os.path.exists(p):
+        parent = os.path.dirname(p)
+        if parent == p:
+            break
+        p = parent
+    if os.name == "nt":
+        return os.path.splitdrive(p)[0].upper()
+    try:
+        return os.stat(p).st_dev
+    except OSError:
+        return None
+
+
+def same_device(a, b):
+    da, db = device_of(a), device_of(b)
+    return da is not None and da == db
+
+
+def _snapshot_name(dest_root):
+    base = time.strftime("%Y%m%d-%H%M%S")
+    name, n = base, 1
+    while os.path.exists(os.path.join(dest_root, name)):
+        n += 1
+        name = "%s-%d" % (base, n)
+    return name
+
+
+def _list_files(files_dir):
+    """Every regular file under `files_dir`, as [{path, sha256, bytes}]."""
+    out = []
+    if not files_dir:
+        return out
+    for root, _dirs, names in os.walk(files_dir):
+        for name in sorted(names):
+            p = os.path.join(root, name)
+            if not os.path.isfile(p):
+                continue
+            out.append({"path": os.path.relpath(p, files_dir).replace("\\", "/"),
+                        "sha256": sha256_file(p),
+                        "bytes": os.path.getsize(p)})
+    return out
+
+
+def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
+             key=None, allow_same_device=False):
+    """Write one encrypted snapshot into `dest_root`; return a report dict.
+
+    The report is the machine-readable form of the printed line: ``ok``, ``dest``,
+    ``bytes``, ``sha256``, ``tables``, ``files``, ``kept``, ``pruned``,
+    ``manifest``, ``same_device`` and, on failure, ``error``.
+    """
+    rep = {"ok": False, "dest": dest_root, "error": None, "bytes": 0,
+           "sha256": None, "tables": {}, "files": 0, "kept": 0, "pruned": 0,
+           "manifest": None, "same_device": None}
+
+    if not os.path.isfile(db):
+        rep["error"] = "source database not found: %s" % db
+        return rep
+    if files_dir and not os.path.isdir(files_dir):
+        rep["error"] = "files directory not found: %s" % files_dir
+        return rep
+
+    rep["same_device"] = same_device(db, dest_root)
+    if rep["same_device"] and not allow_same_device:
+        rep["error"] = ("destination is on the same filesystem as the source: %s; "
+                        "two copies on one disk survive an accidental delete and "
+                        "nothing else - use another device, or pass "
+                        "--allow-same-device to accept that" % dest_root)
+        return rep
+
+    try:
+        os.makedirs(dest_root, exist_ok=True)
+    except OSError as e:
+        rep["error"] = "destination not available: %s" % e
+        return rep
+
+    work = tempfile.mkdtemp(prefix="snapshot-", dir=scratch)
+    try:
+        snap_dir = os.path.join(dest_root, _snapshot_name(dest_root))
+        os.makedirs(snap_dir, exist_ok=True)
+
+        # --- consistent copy through the online backup API (read-only source) ---
+        tmp_db = os.path.join(work, "app.db")
+        uri = "file:%s?mode=ro" % os.path.abspath(db).replace("\\", "/")
+        src = sqlite3.connect(uri, uri=True)
+        try:
+            dst = sqlite3.connect(tmp_db)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+
+        # --- check the snapshot itself, don't just trust the copy call ---
+        chk = sqlite3.connect(tmp_db)
+        try:
+            integrity = chk.execute("PRAGMA integrity_check").fetchone()[0]
+            counts = table_counts(chk)
+        finally:
+            chk.close()
+        if integrity != "ok":
+            rep["error"] = "snapshot failed integrity_check: %s" % integrity
+            shutil.rmtree(snap_dir, ignore_errors=True)
+            return rep
+
+        files = _list_files(files_dir)
+
+        # --- archive, then encrypt into the destination ---
+        tar_path = os.path.join(work, "snapshot.tar.gz")
+        with tarfile.open(tar_path, "w:gz") as tar:
+            tar.add(tmp_db, arcname="app.db")
+            if files_dir:
+                tar.add(files_dir, arcname="files")
+        enc_path = os.path.join(snap_dir, ARCHIVE)
+        crypto.encrypt_file(tar_path, enc_path, key=key)
+
+        manifest = {
+            "schema_version": SCHEMA_VERSION,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "source": os.path.basename(db),
+            "archive": ARCHIVE,
+            "cipher": "aes-256-cbc/pbkdf2-%d" % crypto.ITERATIONS,
+            "bytes": os.path.getsize(enc_path),
+            "sha256": sha256_file(enc_path),
+            "integrity": integrity,
+            "tables": counts,
+            "files": files,
+            "same_device_warning": bool(rep["same_device"]),
+        }
+        manifest_path = os.path.join(snap_dir, MANIFEST)
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, sort_keys=True)
+
+        # --- prune to `keep`, and report how many went ---
+        snaps = sorted(d for d in glob.glob(os.path.join(dest_root, "*"))
+                       if os.path.isdir(d) and os.path.basename(d)[:8].isdigit())
+        doomed = snaps[:-keep] if keep > 0 else []
+        for old in doomed:
+            shutil.rmtree(old, ignore_errors=True)
+            rep["pruned"] += 1
+
+        rep.update(ok=True, bytes=manifest["bytes"], sha256=manifest["sha256"],
+                   tables=counts, files=len(files),
+                   kept=len(snaps) - rep["pruned"], manifest=manifest_path)
+        return rep
+    except Exception as e:                      # noqa: BLE001 - report, never raise
+        rep["error"] = "%s: %s" % (type(e).__name__, e)
+        return rep
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def summary_line(rep):
+    """One line per destination, for a cron log or a terminal."""
+    if not rep["ok"]:
+        return "SNAPSHOT-FAIL dest=%s error=%s" % (rep["dest"], rep["error"])
+    line = ("SNAPSHOT-OK dest=%s bytes=%d tables=%d rows=%d files=%d kept=%d pruned=%d"
+            % (rep["dest"], rep["bytes"], len(rep["tables"]),
+               sum(rep["tables"].values()), rep["files"], rep["kept"], rep["pruned"]))
+    if rep["same_device"]:
+        line += " warning=same-device"
+    return line
