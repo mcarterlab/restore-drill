@@ -21,7 +21,8 @@ stand in for the database?", and it treats those as different questions:
 - a **drill restores it** into a throwaway directory and compares it to the live
   database, table by table and file by file.
 
-Python 3.8+, standard library only. The one external dependency is the `openssl`
+Python 3.8+ (tested on 3.8, 3.10 and 3.12, and on Windows with 3.12), standard
+library only. The one external dependency is the `openssl`
 command-line tool, which ships with Git for Windows, macOS and every mainstream
 Linux.
 
