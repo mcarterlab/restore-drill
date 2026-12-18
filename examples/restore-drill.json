@@ -1,0 +1,7 @@
+{
+  "db": "/srv/app/app.db",
+  "files": "/srv/app/attachments",
+  "destinations": ["/mnt/backup-a/restore-drill", "/mnt/backup-b/restore-drill"],
+  "key": "/home/me/.keys/restore.key",
+  "keep": 14
+}
