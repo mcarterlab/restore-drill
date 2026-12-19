@@ -33,7 +33,7 @@ Linux.
 ## Try it in one command
 
 ```sh
-git clone https://github.com/<you>/restore-drill
+git clone https://github.com/mcarterlab/restore-drill
 cd restore-drill
 python -m restore_drill.demo
 ```
@@ -78,7 +78,7 @@ and paging someone at 3am for it teaches them to ignore the alarm. The movement
 is reported, never hidden:
 
 ```
-DRILL-PASS snapshot=20261218-031500 checks=7/7 live=moved(tolerated)
+DRILL-PASS snapshot=20261218-031500 checks=7/7 live=moved(tolerated) capture=proven
   [PASS] live database compared to the snapshot (live moved: notes 1894->1902)
 ```
 
@@ -141,6 +141,17 @@ restore-drill run --config restore-drill.json
 documents that belongs with the database and it travels inside the same archive,
 gets the same digest treatment, and is restored and compared with the same drill.
 
+The flags that are not in the examples:
+
+| flag | what it is for |
+|------|----------------|
+| `--keep N` | snapshots kept per destination (default 20); the count pruned is always printed |
+| `--snapshot DIR` | drill one specific snapshot instead of the newest one under `--root` |
+| `--scratch DIR` | where the temporary copy and restore work happens (default: the system temp dir) |
+| `--allow-same-device` | accept a destination on the source's own filesystem; recorded as a warning in the manifest |
+| `--no-capture-check` | skip the fingerprints that pin the copy to a live state (`capture=unmeasured`) |
+| `--json` | print the full report instead of summary lines |
+
 `--key` defaults to `~/.restore-drill/key`, created on first use with owner-only
 permissions. Set `RESTORE_DRILL_KEY` or pass `--key` to move it. **Keep the key
 off the backup medium**: a copy of the key next to the archive defeats the
@@ -177,7 +188,7 @@ Each run prints one line per destination, so the log is readable a year later:
 
 ```
 SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=2481762 tables=6 rows=1894 files=49 kept=14 pruned=1 capture=proven
-DRILL-PASS snapshot=20261218-031500 checks=7/7 live=identical
+DRILL-PASS snapshot=20261218-031500 checks=7/7 live=identical capture=proven
 ```
 
 Add `--json` for the full report, which is what a wrapper should parse.
@@ -227,7 +238,7 @@ off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 python -m unittest discover -s tests
 ```
 
-50 tests. The interesting ones are the failures: a flipped byte in the archive, a
+57 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -246,7 +257,7 @@ restore_drill/
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          40 tests, standard library unittest
+tests/          57 tests, standard library unittest
 ```
 
 ## Licence
