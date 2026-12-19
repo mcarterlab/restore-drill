@@ -108,6 +108,47 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(rep["kept"], 2)
         self.assertGreaterEqual(rep["pruned"], 1)
 
+    # --- the capture claim: what the snapshot can prove about its own moment ---
+
+    def test_a_quiet_database_is_pinned_to_its_copy(self):
+        rep = self._snap()
+        self.assertEqual(rep["capture"], "proven")
+        with open(rep["manifest"], encoding="utf-8") as f:
+            cap = json.load(f)["capture"]
+        self.assertEqual(cap["verdict"], "proven")
+        self.assertTrue(cap["live_unchanged"])
+        self.assertTrue(cap["equals_before"] and cap["equals_after"])
+        self.assertEqual(cap["live_before_sha256"], cap["live_after_sha256"])
+        self.assertIn("capture=proven", snap.summary_line(rep))
+
+    def test_a_copy_from_inside_a_writing_window_is_not_overclaimed(self):
+        from unittest import mock
+        with mock.patch.object(snap, "live_fingerprint",
+                               side_effect=["a" * 64, "b" * 64]):
+            rep = snap.snapshot(self.db, self.dest, key=self.key,
+                                allow_same_device=True, verify_capture=True)
+        self.assertTrue(rep["ok"], rep["error"])
+        self.assertEqual(rep["capture"], "midflight")     # consistent, but unpinned
+        with open(rep["manifest"], encoding="utf-8") as f:
+            cap = json.load(f)["capture"]
+        self.assertFalse(cap["live_unchanged"])
+        self.assertFalse(cap["equals_before"] or cap["equals_after"])
+
+    def test_capture_can_be_switched_off(self):
+        rep = self._snap(verify_capture=False)
+        self.assertEqual(rep["capture"], "unmeasured")
+        with open(rep["manifest"], encoding="utf-8") as f:
+            cap = json.load(f)["capture"]
+        self.assertIsNone(cap["live_before_sha256"])
+        self.assertIn("capture=unmeasured", snap.summary_line(rep))
+
+    def test_capture_verdict_classification(self):
+        self.assertEqual(snap.capture_verdict("h", "h", "h"), "proven")
+        self.assertEqual(snap.capture_verdict("h", "h", "x"), "pinned")
+        self.assertEqual(snap.capture_verdict("h", "x", "h"), "pinned")
+        self.assertEqual(snap.capture_verdict("h", "x", "y"), "midflight")
+        self.assertEqual(snap.capture_verdict("h", None, None), "unmeasured")
+
     def test_summary_line_is_one_line(self):
         line = snap.summary_line(self._snap(files_dir=self.files))
         self.assertEqual(line.count("\n"), 0)

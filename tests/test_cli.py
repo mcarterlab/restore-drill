@@ -45,6 +45,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("checks=7/7", out)
 
+    def test_capture_check_can_be_switched_off_from_the_command_line(self):
+        rc, out, _ = self._snapshot("--no-capture-check")
+        self.assertEqual(rc, 0)
+        self.assertIn("capture=unmeasured", out)
+
     def test_verify_returns_one_when_a_snapshot_is_damaged(self):
         self._snapshot()
         snap_dir = os.path.join(self.d1, sorted(os.listdir(self.d1))[0])

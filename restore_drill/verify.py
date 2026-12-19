@@ -87,7 +87,7 @@ def _movement(restored_counts, live_path):
             live_counts = table_counts(conn)
         finally:
             conn.close()
-    except sqlite3.DatabaseError as e:
+    except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
         return "unreadable live database: %s" % _brief(e, 40)
     parts = []
     for name in sorted(set(restored_counts) | set(live_counts)):
@@ -105,7 +105,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
     """Run the drill against one snapshot under `root`. Returns a report dict."""
     rep = {"ok": False, "snapshot": None, "checks": [], "passed": 0, "total": 0,
            "error": None, "live_compared": False, "live_moved": None,
-           "live_mode": live_mode}
+           "live_mode": live_mode, "capture": "unmeasured"}
 
     if live_mode not in LIVE_MODES:
         rep["error"] = "unknown live_mode %r (use one of %s)" % (
@@ -123,6 +123,9 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
         return rep
     with open(manifest_path, encoding="utf-8") as f:
         man = json.load(f)
+    # what the snapshot was able to prove about its own capture, recorded when it
+    # was written; the drill reports it rather than re-deriving it
+    rep["capture"] = (man.get("capture") or {}).get("verdict", "unmeasured")
 
     work = tempfile.mkdtemp(prefix="drill-", dir=scratch)
     try:
@@ -161,7 +164,9 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                     counts = table_counts(conn)
                 finally:
                     conn.close()
-            except sqlite3.DatabaseError as e:
+            except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
+                # the restore is untrusted data: a corrupt page can fail to decode,
+                # not just fail an sqlite call. Any read failure is a failed check.
                 integrity = "error: %s" % _brief(e, 60)
         rep["checks"].append(("integrity_check is ok", integrity == "ok",
                               _brief(integrity)))
@@ -187,7 +192,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
         else:
             try:
                 restored_hash = logical_hash(db_path)
-            except sqlite3.DatabaseError as e:
+            except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
                 rep["checks"].append(("content matches the snapshot's own fingerprint",
                                       False, "unreadable: %s" % _brief(e, 60)))
             else:
@@ -205,7 +210,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
         else:
             try:
                 live_hash = logical_hash(live_db)
-            except sqlite3.DatabaseError as e:
+            except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
                 rep["checks"].append(("live database compared to the snapshot",
                                       False, "unreadable: %s" % _brief(e, 60)))
             else:
@@ -266,5 +271,6 @@ def summary_line(rep):
         live = "live=identical"
     if rep["live_moved"] and rep["live_mode"] == "drift":
         live += "(tolerated)"
-    return "DRILL-%s snapshot=%s checks=%d/%d %s" % (
-        "PASS" if rep["ok"] else "FAIL", snap_name, rep["passed"], rep["total"], live)
+    return "DRILL-%s snapshot=%s checks=%d/%d %s capture=%s" % (
+        "PASS" if rep["ok"] else "FAIL", snap_name, rep["passed"], rep["total"],
+        live, rep.get("capture", "unmeasured"))

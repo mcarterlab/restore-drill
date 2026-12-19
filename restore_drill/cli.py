@@ -21,7 +21,7 @@ from . import snapshot as snap
 EXIT_OK, EXIT_DRILL, EXIT_USAGE, EXIT_SNAPSHOT = 0, 1, 2, 3
 
 CONFIG_KEYS = ("db", "files", "destinations", "keep", "scratch", "key",
-               "live", "live_files", "live_mode")
+               "live", "live_files", "live_mode", "verify_capture")
 
 cfg_holder = {}
 
@@ -59,8 +59,11 @@ def cmd_snapshot(args):
     scratch = args.scratch or cfg_holder.get("scratch")
     key = args.key or cfg_holder.get("key")
 
+    capture = bool(cfg_holder.get("verify_capture", True)) \
+        and not getattr(args, "no_capture_check", False)
     reports = [snap.snapshot(db, d, files_dir=files, keep=keep, scratch=scratch,
-                             key=key, allow_same_device=args.allow_same_device)
+                             key=key, allow_same_device=args.allow_same_device,
+                             verify_capture=capture)
                for d in dests]
     _emit(reports, snap.summary_line, args)
     if not all(r["ok"] for r in reports):
@@ -143,6 +146,8 @@ def build_parser():
                     help="snapshots to keep per destination (default 20)")
     sp.add_argument("--allow-same-device", action="store_true",
                     help="accept a destination on the source's own filesystem")
+    sp.add_argument("--no-capture-check", action="store_true",
+                    help="skip the fingerprints that pin the copy to a live state")
     common(sp)
 
     vp = sub.add_parser("verify", help="restore each snapshot and compare it to the live data")
@@ -164,6 +169,7 @@ def build_parser():
     rp.add_argument("--dest", action="append", default=None)
     rp.add_argument("--keep", type=int, default=None)
     rp.add_argument("--allow-same-device", action="store_true")
+    rp.add_argument("--no-capture-check", action="store_true")
     rp.add_argument("--live", default=None)
     rp.add_argument("--live-files", dest="live_files", default=None)
     rp.add_argument("--live-mode", dest="live_mode", default=None,

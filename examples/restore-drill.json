@@ -4,5 +4,6 @@
   "destinations": ["/mnt/backup-a/restore-drill", "/mnt/backup-b/restore-drill"],
   "key": "/home/me/.keys/restore.key",
   "keep": 14,
-  "live_mode": "drift"
+  "live_mode": "drift",
+  "verify_capture": true
 }

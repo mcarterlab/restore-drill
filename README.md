@@ -19,7 +19,11 @@ stand in for the database?", and it treats those as different questions:
   filesystem is refused by default, because two copies on one disk survive an
   accidental delete and nothing else;
 - a **drill restores it** into a throwaway directory and compares it to the live
-  database, table by table and file by file.
+  database, table by table and file by file;
+- the capture is **measured, not assumed**: live fingerprints are taken in one read
+  transaction on each side of the copy, so the manifest can say whether the copy is
+  provably identical to a real state the live database had (`capture=proven`), or
+  admit that writers were active and claim nothing.
 
 Python 3.8+ (tested on 3.8, 3.10 and 3.12, and on Windows with 3.12), standard
 library only. The one external dependency is the `openssl`
@@ -83,6 +87,35 @@ into a fresh environment, an acceptance test, a quiet database. Turning the
 tolerance off never weakens check 5: the archive's fidelity is measured against
 the manifest, not against a database that keeps changing.
 
+## What the snapshot proves about its own moment
+
+A copy is only worth as much as the claim attached to it, so the snapshot
+measures its own capture instead of asserting one. Three fingerprints go into the
+manifest: one of the copy, and one of the live database taken inside a single
+read transaction immediately before and immediately after the copy. Together they
+produce a verdict that says exactly how tight the claim is:
+
+| verdict | what was measured, and what may be claimed |
+|---------|--------------------------------------------|
+| `proven` | live content was identical before **and** after the copy, and the copy equals it. The database did not move while it was being copied, and the archive is provably identical to the live database at that moment. |
+| `pinned` | the copy equals the live state measured on one side of the copy. It is a real state the database had — but the window was not quiet, so nothing more is claimed. |
+| `midflight` | the copy equals neither measurement. It is a consistent state from inside the window (SQLite guarantees that), but no measurement pins it. Nothing is claimed. |
+| `unmeasured` | the check was skipped with `--no-capture-check`, or the live side could not be read. |
+
+The rule the tool holds itself to: **no row in the manifest asserts something
+that was not read.** If the capture could not be pinned, the manifest says so and
+the verdict line carries `capture=midflight`, rather than a hopeful `proven`.
+
+```
+SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=832 tables=2 rows=25 files=4 kept=1 pruned=0 capture=proven
+```
+
+The cost is two extra passes over the live database per destination set, taken
+inside one read transaction each. On a WAL database that blocks nothing; on a
+rollback-journal database it holds a shared lock for the length of one pass, so a
+busy writer may wait briefly. `--no-capture-check` turns it off and records
+`capture=unmeasured` — the claim goes, the copy does not change.
+
 ## Use it on your own database
 
 ```sh
@@ -143,7 +176,7 @@ A scheduled run is therefore visible without parsing its output:
 Each run prints one line per destination, so the log is readable a year later:
 
 ```
-SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=2481762 tables=6 rows=1894 files=49 kept=14 pruned=1
+SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=2481762 tables=6 rows=1894 files=49 kept=14 pruned=1 capture=proven
 DRILL-PASS snapshot=20261218-031500 checks=7/7 live=identical
 ```
 
@@ -194,19 +227,21 @@ off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 python -m unittest discover -s tests
 ```
 
-44 tests. The interesting ones are the failures: a flipped byte in the archive, a
+50 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
 whose content digest was edited, and a corrupt database that must fail a check
-rather than raise.
+rather than raise. The capture verdict has its own tests too: a quiet database
+comes out `proven`, a copy taken inside a writing window comes out `midflight` and
+claims nothing, and skipping the measurement comes out `unmeasured`.
 
 ## Layout
 
 ```
 restore_drill/
   crypto.py     AES-256-CBC at rest through the openssl CLI; key handling
-  snapshot.py   consistent copy, manifest, destinations, pruning
+  snapshot.py   consistent copy, capture measurement, manifest, pruning
   verify.py     the drill: seven checks, restore, live comparison in two modes
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)

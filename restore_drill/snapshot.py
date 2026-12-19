@@ -47,30 +47,78 @@ def _quote(name):
     return '"%s"' % name.replace('"', '""')
 
 
+def logical_hash_conn(conn):
+    """Order-independent fingerprint of every row in every table, on `conn`."""
+    h = hashlib.sha256()
+    names = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    for name in names:
+        q = _quote(name)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % q)]
+        h.update(("T:%s|%s\n" % (name, ",".join(cols))).encode())
+        rows = conn.execute("SELECT * FROM %s" % q).fetchall()
+        for row in sorted(repr(r) for r in rows):
+            h.update((row + "\n").encode())
+    return h.hexdigest()
+
+
 def logical_hash(db_path):
     """Order-independent fingerprint of every row in every table.
 
     Table names, column names and each row's values, hashed in sorted order, so it
     ignores insertion order and page layout and changes the moment a row is added,
-    changed or lost. Recorded at snapshot time so a later drill can prove the archive
-    reproduces exactly what was written, independent of how the live database has
-    moved on since.
+    changed or lost. The snapshot records one for itself when it is written, so the
+    drill can prove the archive reproduces exactly what it captured, and one on each
+    side of the copy so the capture can be pinned to a measured live state.
     """
-    h = hashlib.sha256()
     conn = sqlite3.connect(db_path)
     try:
-        names = [r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-        for name in names:
-            q = _quote(name)
-            cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % q)]
-            h.update(("T:%s|%s\n" % (name, ",".join(cols))).encode())
-            rows = conn.execute("SELECT * FROM %s" % q).fetchall()
-            for row in sorted(repr(r) for r in rows):
-                h.update((row + "\n").encode())
+        return logical_hash_conn(conn)
     finally:
         conn.close()
-    return h.hexdigest()
+
+
+def live_fingerprint(db_path):
+    """Fingerprint of the live database inside one read transaction.
+
+    The transaction is what makes the reading a measurement: every table is read
+    from a single consistent view, so a writer committing mid-scan cannot produce a
+    fingerprint of a state the database never had. On a WAL database readers do not
+    block writers; on a rollback-journal database this holds a shared lock for the
+    length of one pass, which is why `verify_capture` can be turned off.
+    """
+    uri = "file:%s?mode=ro" % os.path.abspath(db_path).replace("\\", "/")
+    conn = sqlite3.connect(uri, uri=True, isolation_level=None)
+    try:
+        conn.execute("BEGIN")
+        return logical_hash_conn(conn)
+    finally:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        conn.close()
+
+
+def capture_verdict(snap_hash, before, after):
+    """How tightly the copy is pinned to a measured live state.
+
+    proven     the live content was identical before AND after the copy, and the
+               copy equals it: the database did not move while it was being copied
+    pinned     the copy equals the live state measured on one side of the copy, so
+               it is a real, measured live state - just not a quiet window
+    midflight  the copy equals neither measurement: it is a consistent state from
+               inside the window (SQLite guarantees that much), unpinned by measurement
+    unmeasured the capture was not checked at all
+    """
+    if before is None or after is None:
+        return "unmeasured"
+    if snap_hash == before == after:
+        return "proven"
+    if snap_hash in (before, after):
+        return "pinned"
+    return "midflight"
+
 
 
 
@@ -130,7 +178,7 @@ def _list_files(files_dir):
 
 
 def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
-             key=None, allow_same_device=False):
+             key=None, allow_same_device=False, verify_capture=True):
     """Write one encrypted snapshot into `dest_root`; return a report dict.
 
     The report is the machine-readable form of the printed line: ``ok``, ``dest``,
@@ -139,7 +187,7 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
     """
     rep = {"ok": False, "dest": dest_root, "error": None, "bytes": 0,
            "sha256": None, "tables": {}, "files": 0, "kept": 0, "pruned": 0,
-           "manifest": None, "same_device": None}
+           "manifest": None, "same_device": None, "capture": "unmeasured"}
 
     if not os.path.isfile(db):
         rep["error"] = "source database not found: %s" % db
@@ -167,6 +215,14 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
         snap_dir = os.path.join(dest_root, _snapshot_name(dest_root))
         os.makedirs(snap_dir, exist_ok=True)
 
+        # --- fingerprint the live side BEFORE the copy, inside one read transaction ---
+        live_before, live_after = None, None
+        if verify_capture:
+            try:
+                live_before = live_fingerprint(db)
+            except sqlite3.Error:
+                live_before = None
+
         # --- consistent copy through the online backup API (read-only source) ---
         tmp_db = os.path.join(work, "app.db")
         uri = "file:%s?mode=ro" % os.path.abspath(db).replace("\\", "/")
@@ -179,6 +235,13 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
                 dst.close()
         finally:
             src.close()
+
+        # --- and the same measurement AFTER it ---
+        if verify_capture:
+            try:
+                live_after = live_fingerprint(db)
+            except sqlite3.Error:
+                live_after = None
 
         # --- check the snapshot itself, don't just trust the copy call ---
         chk = sqlite3.connect(tmp_db)
@@ -203,6 +266,8 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
         enc_path = os.path.join(snap_dir, ARCHIVE)
         crypto.encrypt_file(tar_path, enc_path, key=key)
 
+        content_sha256 = logical_hash(tmp_db)
+        verdict = capture_verdict(content_sha256, live_before, live_after)
         manifest = {
             "schema_version": SCHEMA_VERSION,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -213,7 +278,16 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
             "sha256": sha256_file(enc_path),
             "integrity": integrity,
             "tables": counts,
-            "content_sha256": logical_hash(tmp_db),
+            "content_sha256": content_sha256,
+            "capture": {
+                "verdict": verdict,
+                "live_before_sha256": live_before,
+                "live_after_sha256": live_after,
+                "live_unchanged": (None if live_before is None or live_after is None
+                                   else live_before == live_after),
+                "equals_before": None if live_before is None else content_sha256 == live_before,
+                "equals_after": None if live_after is None else content_sha256 == live_after,
+            },
             "files": files,
             "same_device_warning": bool(rep["same_device"]),
         }
@@ -231,7 +305,8 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
 
         rep.update(ok=True, bytes=manifest["bytes"], sha256=manifest["sha256"],
                    tables=counts, files=len(files),
-                   kept=len(snaps) - rep["pruned"], manifest=manifest_path)
+                   kept=len(snaps) - rep["pruned"], manifest=manifest_path,
+                   capture=verdict)
         return rep
     except Exception as e:                      # noqa: BLE001 - report, never raise
         rep["error"] = "%s: %s" % (type(e).__name__, e)
@@ -245,8 +320,10 @@ def summary_line(rep):
     if not rep["ok"]:
         return "SNAPSHOT-FAIL dest=%s error=%s" % (rep["dest"], rep["error"])
     line = ("SNAPSHOT-OK dest=%s bytes=%d tables=%d rows=%d files=%d kept=%d pruned=%d"
+            " capture=%s"
             % (rep["dest"], rep["bytes"], len(rep["tables"]),
-               sum(rep["tables"].values()), rep["files"], rep["kept"], rep["pruned"]))
+               sum(rep["tables"].values()), rep["files"], rep["kept"], rep["pruned"],
+               rep["capture"]))
     if rep["same_device"]:
         line += " warning=same-device"
     return line

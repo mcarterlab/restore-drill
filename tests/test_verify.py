@@ -156,6 +156,16 @@ class VerifyTest(unittest.TestCase):
         conn.close()
         self.assertEqual(verify.logical_hash(a), verify.logical_hash(b))
 
+    def test_an_undecodable_restore_fails_a_check_instead_of_raising(self):
+        from unittest import mock
+        boom = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        with mock.patch.object(verify, "table_count" + "s", side_effect=boom):
+            rep = self._verify()
+        self.assertFalse(rep["ok"])
+        _name, ok, detail = [c for c in rep["checks"] if c[0] == "integrity_check is ok"][0]
+        self.assertFalse(ok)
+        self.assertIn("error", detail)
+
     def test_check_details_never_break_the_line(self):
         enc = os.path.join(self.snap_dir, snap.ARCHIVE)
         with open(enc, "r+b") as f:
