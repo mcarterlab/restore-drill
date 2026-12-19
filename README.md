@@ -25,8 +25,7 @@ stand in for the database?", and it treats those as different questions:
   provably identical to a real state the live database had (`capture=proven`), or
   admit that writers were active and claim nothing.
 
-Python 3.8+ (tested on 3.8, 3.10 and 3.12, and on Windows with 3.12), standard
-library only. The one external dependency is the `openssl`
+Python 3.8+ (CI: 3.8, 3.10, 3.12 and Windows 3.12), standard library only. The one external dependency is the `openssl`
 command-line tool, which ships with Git for Windows, macOS and every mainstream
 Linux.
 
@@ -238,7 +237,7 @@ off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 python -m unittest discover -s tests
 ```
 
-57 tests. The interesting ones are the failures: a flipped byte in the archive, a
+60 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -257,8 +256,15 @@ restore_drill/
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          57 tests, standard library unittest
+tests/          60 tests, standard library unittest
 ```
+
+## Reviewing this repo
+
+`docs/REVIEW.md` lists every claim, where it is enforced, what would falsify it, and the
+soft spots we already know about — the manifest's trust model, the instant that
+`capture=proven` covers, the `repr()`-based fingerprint, the two extra passes, and the
+things deliberately out of scope. Read that before reading the code, then break it.
 
 ## Licence
 
