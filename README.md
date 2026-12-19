@@ -166,9 +166,10 @@ The flags that are not in the examples:
 | `--json` | print the full report instead of summary lines |
 
 `--key` defaults to `~/.restore-drill/key`, created on first use with owner-only
-permissions. Set `RESTORE_DRILL_KEY` or pass `--key` to move it. **Keep the key
-off the backup medium**: a copy of the key next to the archive defeats the
-encryption.
+permissions. Set `RESTORE_DRILL_KEY` or pass `--key` to move it. **Keep the key off
+the backup medium** — it carries two jobs now: it is what makes the archive
+unreadable, and it is what makes the manifest's digests unforgeable. A copy of it
+beside the archive gives an attacker both.
 
 An example config:
 
@@ -226,7 +227,7 @@ so it authenticates to the key holder, not to a third party; and an attacker who
 the key has the archives too.
 
 **A drill without a live source says so.** Run `verify` without `--live` and check
-6 fails with "no live database given", and the verdict line carries
+7 fails with "no live database given", and the verdict line carries
 `live=uncompared`. It never reports a pass it did not earn.
 
 ## What this does not do
@@ -251,7 +252,7 @@ the key has the archives too.
 python -m unittest discover -s tests
 ```
 
-73 tests. The interesting ones are the failures: a flipped byte in the archive, a
+74 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -266,11 +267,11 @@ claims nothing, and skipping the measurement comes out `unmeasured`.
 restore_drill/
   crypto.py     AES-256-CBC at rest through the openssl CLI; key handling
   snapshot.py   consistent copy, capture measurement, manifest, pruning
-  verify.py     the drill: seven checks, restore, live comparison in two modes
+  verify.py     the drill: eight checks, restore, live comparison in two modes
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          73 tests, standard library unittest
+tests/          74 tests, standard library unittest
 ```
 
 ## Reviewing this repo

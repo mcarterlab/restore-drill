@@ -116,6 +116,42 @@ class ReadmeTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
         self.assertIn("docs/strip.svg", text)
 
+    def test_the_readme_check_numbers_match_the_drill(self):
+        """Every check number in the prose is derived from the captured run, so a new
+        check cannot leave 'seven checks' and 'check 6' behind."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "render_docs_nums", os.path.join(ROOT, "tools", "render_docs.py"))
+        render = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(render)
+        run = render.load()
+        total = len(run["checks"])
+        words = {3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+                 8: "eight", 9: "nine", 10: "ten"}
+        text = _readme()
+
+        self.assertIn("## The %s checks" % words[total], text)
+        for n, word in words.items():
+            if n != total:
+                self.assertNotIn("%s checks" % word, text,
+                                 "README still says '%s checks' but the drill has %d"
+                                 % (word, total))
+
+        layout = [l for l in text.splitlines() if "verify.py" in l]
+        self.assertTrue(layout, "the Layout section no longer lists verify.py")
+        for line in layout:
+            self.assertIn(words[total], line, "layout line is stale: %r" % line)
+
+        flat = " ".join(text.split())        # the prose wraps; the numbers still count
+        named = {int(n) for n in re.findall(r"check (\d+)", flat)}
+        self.assertTrue(named, "the README never names a check number")
+        self.assertTrue(max(named) <= total,
+                        "README names check %d but the drill has %d" % (max(named), total))
+        live = [i for i, c in enumerate(run["checks"], 1)
+                if c["name"].startswith("live database")][0]
+        self.assertIn(live, named, "the live comparison check (%d) is not named where the "
+                                   "README explains it" % live)
+
     def test_the_declared_version_matches_pyproject(self):
         import restore_drill
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
