@@ -1,22 +1,38 @@
-"""The drill: restore a snapshot into a throwaway directory and compare it.
+"""The drill: restore a snapshot and prove two separate things about it.
 
-Six checks, cheapest first, each answering a different question. The last two are
-the ones that matter, because they are the only ones that read the DATA rather
-than the container:
+A snapshot can fail in two different ways, and they need two different checks:
+
+* the archive no longer reproduces what was captured when it was taken, or
+* the archive is fine but the database has moved on since, so restoring it would
+  lose whatever happened in between.
+
+Checks 1-5 answer the first. Check 6 answers the second, and it is the one that
+cannot be a plain equality test on a live system: a row written while the drill
+runs makes the restored copy legitimately differ from live. So check 6 reports
+the direction of the movement, and whether that is a failure depends on
+`live_mode`:
+
+    "drift"  (default)  live differs -> PASS, with the row-count movement named.
+                        Right for a scheduled drill against a database in use.
+    "exact"             live differs -> FAIL. Right when the comparison target is
+                        supposed to be frozen (a restore into a fresh environment,
+                        an acceptance test, a quiet database).
+
+What makes "drift" honest rather than permissive is check 5: the snapshot records
+a content fingerprint of itself when it is written, and the drill proves the
+archive reproduces that fingerprint exactly. The archive's fidelity is never
+weakened by this; only the *staleness* question becomes a report instead of a
+failure.
 
 1. the archive on disk still matches the digest the manifest recorded
 2. it decrypts and unpacks
 3. the database engine says the restored copy is sound
 4. every table has the row count the manifest recorded
-5. the restored content fingerprint equals the LIVE database's - independent of
-   the copy, so a snapshot that reproduces its own manifest but has lost rows is
-   caught here
-6. every file in the manifest is present in the restore with its recorded digest,
-   and (when a live directory is given) is byte-identical to the live file
-
-A drill that skips 5 and 6 proves the container. Only 5 and 6 prove the backup.
+5. the restored content equals the fingerprint recorded when the snapshot was made
+6. the live database is unchanged since then (or by how much it moved)
+7. every file in the manifest is present with its recorded digest, and byte-identical
+   to the live file when a live directory is given
 """
-import hashlib
 import json
 import os
 import shutil
@@ -25,26 +41,11 @@ import tarfile
 import tempfile
 
 from . import crypto
-from .snapshot import MANIFEST, ARCHIVE, sha256_file, table_counts
+from .snapshot import (ARCHIVE, MANIFEST, logical_hash, sha256_file,
+                       table_counts)
 
-
-def logical_hash(db_path):
-    """Order-independent fingerprint of every row in every table."""
-    h = hashlib.sha256()
-    conn = sqlite3.connect(db_path)
-    try:
-        names = [r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-        for name in names:
-            q = '"%s"' % name.replace('"', '""')
-            cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % q)]
-            h.update(("T:%s|%s\n" % (name, ",".join(cols))).encode())
-            rows = conn.execute("SELECT * FROM %s" % q).fetchall()
-            for row in sorted(repr(r) for r in rows):
-                h.update((row + "\n").encode())
-    finally:
-        conn.close()
-    return h.hexdigest()
+LIVE_MODES = ("drift", "exact")
+DEFAULT_LIVE_MODE = "drift"
 
 
 def _brief(value, limit=70):
@@ -77,11 +78,39 @@ def _safe_extract(tar, dest):
         tar.extractall(dest)
 
 
+def _movement(restored_counts, live_path):
+    """A short description of how the live table sizes differ from the snapshot."""
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % os.path.abspath(live_path).replace("\\", "/"),
+                               uri=True)
+        try:
+            live_counts = table_counts(conn)
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as e:
+        return "unreadable live database: %s" % _brief(e, 40)
+    parts = []
+    for name in sorted(set(restored_counts) | set(live_counts)):
+        was = restored_counts.get(name, 0)
+        now = live_counts.get(name, 0)
+        if was != now:
+            parts.append("%s %d->%d" % (name, was, now))
+    if not parts:
+        return "rows changed but counts held"
+    return "live moved: " + ", ".join(parts[:3])
+
+
 def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
-           scratch=None):
+           scratch=None, live_mode=DEFAULT_LIVE_MODE):
     """Run the drill against one snapshot under `root`. Returns a report dict."""
-    rep = {"ok": False, "snapshot": None, "checks": [], "passed": 0,
-           "total": 0, "error": None, "live_compared": False}
+    rep = {"ok": False, "snapshot": None, "checks": [], "passed": 0, "total": 0,
+           "error": None, "live_compared": False, "live_moved": None,
+           "live_mode": live_mode}
+
+    if live_mode not in LIVE_MODES:
+        rep["error"] = "unknown live_mode %r (use one of %s)" % (
+            live_mode, ", ".join(LIVE_MODES))
+        return rep
 
     snap_dir = snapshot or latest_snapshot(root)
     if not snap_dir or not os.path.isdir(snap_dir):
@@ -145,26 +174,53 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
         else:
             rep["checks"].append(("table counts match manifest", False, "no restore"))
 
-        # 5 - the real test: can this stand in for the live database?
+        # 5 - THE archive check: does the restore reproduce what was written?
+        # Always valid, on a live system or a dead one, because the reference is
+        # the fingerprint the snapshot took of itself.
+        restored_hash = None
         if not restored:
-            rep["checks"].append(("content equals the live database", False, "no restore"))
+            rep["checks"].append(("content matches the snapshot's own fingerprint",
+                                  False, "no restore"))
+        elif not man.get("content_sha256"):
+            rep["checks"].append(("content matches the snapshot's own fingerprint",
+                                  False, "manifest predates content digests - re-snapshot"))
+        else:
+            try:
+                restored_hash = logical_hash(db_path)
+            except sqlite3.DatabaseError as e:
+                rep["checks"].append(("content matches the snapshot's own fingerprint",
+                                      False, "unreadable: %s" % _brief(e, 60)))
+            else:
+                rep["checks"].append((
+                    "content matches the snapshot's own fingerprint",
+                    restored_hash == man["content_sha256"], restored_hash[:16] + ".."))
+
+        # 6 - the staleness question, which a live database can answer honestly
+        if not restored or restored_hash is None:
+            rep["checks"].append(("live database compared to the snapshot",
+                                  False, "no usable restore"))
         elif not live_db or not os.path.isfile(live_db):
-            rep["checks"].append(("content equals the live database", False,
+            rep["checks"].append(("live database compared to the snapshot", False,
                                   "no live database given - run with --live"))
         else:
             try:
                 live_hash = logical_hash(live_db)
-                restored_hash = logical_hash(db_path)
             except sqlite3.DatabaseError as e:
-                rep["checks"].append(("content equals the live database", False,
-                                      "unreadable: %s" % _brief(e, 60)))
+                rep["checks"].append(("live database compared to the snapshot",
+                                      False, "unreadable: %s" % _brief(e, 60)))
             else:
                 rep["live_compared"] = True
-                rep["checks"].append(("content equals the live database",
-                                      live_hash == restored_hash,
-                                      restored_hash[:16] + ".."))
+                rep["live_moved"] = live_hash != restored_hash
+                if not rep["live_moved"]:
+                    rep["checks"].append(("live database compared to the snapshot",
+                                          True, "identical"))
+                else:
+                    detail = _movement(counts, live_db)
+                    ok = live_mode == "drift"
+                    rep["checks"].append(("live database compared to the snapshot",
+                                          ok, detail))
 
-        # 6 - the files that travelled with the database
+        # 7 - the files that travelled with the database
         entries = man.get("files") or []
         if not restored:
             rep["checks"].append(("files match their digests", False, "no restore"))
@@ -198,10 +254,17 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
 
 
 def summary_line(rep):
-    """One verdict line. Names the rung, so a reader knows what was not run."""
+    """One verdict line. Names what was and was not compared, so it cannot mislead."""
     if rep["error"]:
         return "DRILL-FAIL %s" % rep["error"]
     snap_name = os.path.basename(rep["snapshot"] or "?")
-    tail = "" if rep["live_compared"] else " live_compared=no"
-    return "DRILL-%s snapshot=%s checks=%d/%d%s" % (
-        "PASS" if rep["ok"] else "FAIL", snap_name, rep["passed"], rep["total"], tail)
+    if not rep["live_compared"]:
+        live = "live=uncompared"
+    elif rep["live_moved"]:
+        live = "live=moved"
+    else:
+        live = "live=identical"
+    if rep["live_moved"] and rep["live_mode"] == "drift":
+        live += "(tolerated)"
+    return "DRILL-%s snapshot=%s checks=%d/%d %s" % (
+        "PASS" if rep["ok"] else "FAIL", snap_name, rep["passed"], rep["total"], live)

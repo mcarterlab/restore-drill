@@ -1,5 +1,6 @@
 """The drill half: what it catches, and what it refuses to pass silently."""
 import io
+import json
 import os
 import tarfile
 import tempfile
@@ -43,9 +44,10 @@ class VerifyTest(unittest.TestCase):
         rep = self._verify()
         self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
         self.assertEqual(rep["passed"], rep["total"])
-        self.assertEqual(rep["total"], 6)
+        self.assertEqual(rep["total"], 7)
         self.assertTrue(rep["live_compared"])
-        self.assertIn("checks=6/6", verify.summary_line(rep))
+        self.assertIn("checks=7/7", verify.summary_line(rep))
+        self.assertIn("live=identical", verify.summary_line(rep))
 
     def test_one_flipped_byte_in_the_archive_fails_the_digest_check(self):
         enc = os.path.join(self.snap_dir, snap.ARCHIVE)
@@ -58,16 +60,43 @@ class VerifyTest(unittest.TestCase):
         ok, _ = self._check(rep, "archive digest matches manifest")
         self.assertFalse(ok)
 
-    def test_a_row_added_to_live_after_the_snapshot_fails_the_content_check(self):
+    def test_a_row_added_to_live_is_reported_as_movement_not_as_damage(self):
         fixture.add_row(self.db, body="added after the snapshot", owner_id=1)
         rep = self._verify()
+        self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
+        self.assertTrue(rep["live_moved"])
+        ok, detail = self._check(rep, "live database compared to the snapshot")
+        self.assertTrue(ok)
+        self.assertIn("notes 9->10", detail)
+        self.assertIn("live=moved(tolerated)", verify.summary_line(rep))
+
+    def test_the_same_movement_fails_when_the_comparison_is_meant_to_be_frozen(self):
+        fixture.add_row(self.db, body="added after the snapshot", owner_id=1)
+        rep = self._verify(live_mode="exact")
         self.assertFalse(rep["ok"])
-        ok, _ = self._check(rep, "content equals the live database")
+        ok, _ = self._check(rep, "live database compared to the snapshot")
         self.assertFalse(ok)
-        # the container itself is fine - this is exactly the difference between
-        # checking the backup and checking the restore
+
+    def test_movement_never_weakens_the_archive_check(self):
+        # check 5 keeps its reference inside the manifest, so a live database
+        # moving on cannot make it pass or fail
+        fixture.add_row(self.db, body="added after the snapshot", owner_id=1)
+        for mode in ("drift", "exact"):
+            rep = self._verify(live_mode=mode)
+            self.assertTrue(self._check(rep, "content matches the snapshot's own fingerprint")[0])
+
+    def test_a_manifest_whose_content_digest_was_edited_fails_the_archive_check(self):
+        path = os.path.join(self.snap_dir, snap.MANIFEST)
+        with open(path, encoding="utf-8") as f:
+            man = json.load(f)
+        man["content_sha256"] = "0" * 64
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(man, f)
+        rep = self._verify()
+        self.assertFalse(rep["ok"])
+        self.assertFalse(self._check(rep, "content matches the snapshot's own fingerprint")[0])
+        # the archive itself is untouched
         self.assertTrue(self._check(rep, "archive digest matches manifest")[0])
-        self.assertTrue(self._check(rep, "table counts match manifest")[0])
 
     def test_a_changed_live_attachment_fails_the_file_check(self):
         victim = os.path.join(self.live_files, "attachment-2.txt")
@@ -83,10 +112,10 @@ class VerifyTest(unittest.TestCase):
         rep = verify.verify(self.dest, key=self.key, live_db=None)
         self.assertFalse(rep["ok"])
         self.assertFalse(rep["live_compared"])
-        ok, detail = self._check(rep, "content equals the live database")
+        ok, detail = self._check(rep, "live database compared to the snapshot")
         self.assertFalse(ok)
         self.assertIn("no live database", detail)
-        self.assertIn("live_compared=no", verify.summary_line(rep))
+        self.assertIn("live=uncompared", verify.summary_line(rep))
 
     def test_no_snapshot_is_an_error_not_a_pass(self):
         rep = verify.verify(os.path.join(self.dir, "empty"), key=self.key)
@@ -98,6 +127,13 @@ class VerifyTest(unittest.TestCase):
     def test_latest_snapshot_ignores_foreign_directories(self):
         os.makedirs(os.path.join(self.dest, "not-a-snapshot"))
         self.assertEqual(verify.latest_snapshot(self.dest), self.snap_dir)
+
+    def test_manifest_records_the_fingerprint_of_the_snapshot_it_wrote(self):
+        json_man = os.path.join(self.snap_dir, snap.MANIFEST)
+        with open(json_man, encoding="utf-8") as f:
+            man = json.load(f)
+        self.assertEqual(len(man["content_sha256"]), 64)
+        self.assertEqual(man["content_sha256"], verify.logical_hash(self.db))
 
     def test_logical_hash_ignores_row_insertion_order(self):
         import sqlite3

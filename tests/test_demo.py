@@ -18,7 +18,7 @@ class DemoTest(unittest.TestCase):
         text = out.getvalue()
         self.assertEqual(rc, 0, text[-2000:])
         self.assertIn("5/5 scenarios behaved as designed", text)
-        self.assertEqual(text.count("DRILL-PASS"), 2)      # both destinations
+        self.assertEqual(text.count("DRILL-PASS"), 3)      # two destinations, plus drift
         self.assertEqual(text.count("DRILL-FAIL"), 3)      # three deliberate faults
 
     def test_demo_output_keeps_one_line_per_check(self):

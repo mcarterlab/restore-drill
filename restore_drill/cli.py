@@ -21,7 +21,7 @@ from . import snapshot as snap
 EXIT_OK, EXIT_DRILL, EXIT_USAGE, EXIT_SNAPSHOT = 0, 1, 2, 3
 
 CONFIG_KEYS = ("db", "files", "destinations", "keep", "scratch", "key",
-               "live", "live_files")
+               "live", "live_files", "live_mode")
 
 cfg_holder = {}
 
@@ -77,10 +77,12 @@ def cmd_verify(args):
     live_files = args.live_files or cfg_holder.get("live_files") or cfg_holder.get("files")
     key = args.key or cfg_holder.get("key")
     scratch = args.scratch or cfg_holder.get("scratch")
+    mode = getattr(args, "live_mode", None) or cfg_holder.get("live_mode") \
+        or verify_mod.DEFAULT_LIVE_MODE
 
     reports = [verify_mod.verify(r, live_db=live, live_files=live_files,
                                  snapshot=getattr(args, "snapshot", None),
-                                 key=key, scratch=scratch)
+                                 key=key, scratch=scratch, live_mode=mode)
                for r in roots]
     _emit(reports, verify_mod.summary_line, args)
     if not all(r["ok"] for r in reports):
@@ -148,7 +150,10 @@ def build_parser():
                               help="snapshot root; repeat for each copy"),
                  "live": dict(default=None, help="live database to compare against"),
                  "live_files": dict(default=None, help="live files directory"),
-                 "snapshot": dict(default=None, help="one specific snapshot directory")}
+                 "snapshot": dict(default=None, help="one specific snapshot directory"),
+                 "live_mode": dict(default=None, choices=list(verify_mod.LIVE_MODES),
+                                   help="drift (default) reports live movement; "
+                                        "exact fails on it")}
     for name, kw in sp_common.items():
         vp.add_argument("--" + name.replace("_", "-"), dest=name, **kw)
     common(vp)
@@ -161,6 +166,8 @@ def build_parser():
     rp.add_argument("--allow-same-device", action="store_true")
     rp.add_argument("--live", default=None)
     rp.add_argument("--live-files", dest="live_files", default=None)
+    rp.add_argument("--live-mode", dest="live_mode", default=None,
+                    choices=list(verify_mod.LIVE_MODES))
     common(rp)
     return p
 

@@ -43,7 +43,7 @@ class CliTest(unittest.TestCase):
                              "--live", self.db, "--live-files", self.files,
                              "--key", self.key)
         self.assertEqual(rc, 0)
-        self.assertIn("checks=6/6", out)
+        self.assertIn("checks=7/7", out)
 
     def test_verify_returns_one_when_a_snapshot_is_damaged(self):
         self._snapshot()
@@ -103,7 +103,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out.count("SNAPSHOT-OK"), 2)
         rc, out, _ = run_cli("--config", cfg, "verify")
         self.assertEqual(rc, 0)
-        self.assertIn("checks=6/6", out)
+        self.assertIn("checks=7/7", out)
 
     def test_config_with_an_unknown_key_is_rejected(self):
         cfg = os.path.join(self.dir, "bad.json")
@@ -121,15 +121,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out.count("SNAPSHOT-OK"), 2)
         self.assertEqual(out.count("DRILL-PASS"), 2)
 
-    def test_run_returns_one_when_the_drill_disagrees_with_live(self):
+    def test_verify_tolerates_movement_by_default_and_fails_on_it_when_asked(self):
         rc, _, _ = run_cli("run", "--db", self.db, "--dest", self.d1,
                            "--key", self.key, "--allow-same-device")
         self.assertEqual(rc, 0)
         fixture.add_row(self.db, body="this row is not in the backup", owner_id=1)
         rc, out, _ = run_cli("verify", "--root", self.d1, "--live", self.db,
                              "--key", self.key)
+        self.assertEqual(rc, 0)
+        self.assertIn("live=moved(tolerated)", out)
+        rc, out, _ = run_cli("verify", "--root", self.d1, "--live", self.db,
+                             "--key", self.key, "--live-mode", "exact")
         self.assertEqual(rc, 1)
-        self.assertIn("content equals the live database", out)
+        self.assertIn("live database compared to the snapshot", out)
 
 
 if __name__ == "__main__":

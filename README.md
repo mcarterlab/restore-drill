@@ -36,11 +36,11 @@ python -m restore_drill.demo
 
 No install, no database of your own, no network. The demo creates a synthetic
 database and a dozen attachments in a temporary directory, snapshots them to two
-destinations, drills both (**6/6 checks**), then breaks four things on purpose
+destinations, drills both (**7/7 checks**), then breaks four things on purpose
 and shows which check catches each. Every scenario is asserted — if a deliberate
 fault ever starts passing, the demo exits non-zero.
 
-## The six checks
+## The seven checks
 
 | # | Check | The question it answers |
 |---|-------|-------------------------|
@@ -48,16 +48,40 @@ fault ever starts passing, the demo exits non-zero.
 | 2 | decrypts and unpacks | is the key right and the container intact? |
 | 3 | `integrity_check` is ok | does the engine accept the restored database? |
 | 4 | table counts match the manifest | is every table the size it was promised to be? |
-| 5 | content equals the **live** database | could this copy stand in for the real thing? |
-| 6 | files match their digests | did everything that travels with the database survive? |
+| 5 | content matches the snapshot's **own fingerprint** | does the archive reproduce exactly what it captured? |
+| 6 | live database, compared to the snapshot | how far has reality moved since then? |
+| 7 | files match their digests | did everything that travelled with the database survive? |
 
-Checks 1–4 read the container. Only 5 and 6 read the **data**, and they are the
-reason this exists: a copy can reproduce its own manifest perfectly and still be
-a month stale, and nothing short of comparing it to the live source notices.
+Checks 1–4 read the container. Checks 5 and 7 read the **data**, and 5 is the
+one that cannot lie: the snapshot records an order-independent fingerprint of
+its own contents when it is written (table names, column names, every row's
+values, hashed in sorted order), and the drill proves the archive reproduces
+that fingerprint exactly. Row insertion order and page layout do not affect it;
+a single added, changed or lost row does.
 
-Check 5 is an order-independent fingerprint: table names, column names, and every
-row's values, hashed in sorted order — so it ignores row insertion order and page
-layout, and differs the moment a row is added, changed or lost.
+Check 6 answers the other question — *is this snapshot still current?* — and it
+is the one that cannot be a plain equality test on a database in use. `verify`
+therefore has two modes:
+
+```
+--live-mode drift    (default)  live differs -> PASS, with the movement named
+--live-mode exact               live differs -> FAIL
+```
+
+`drift` is right for a scheduled drill against a database taking writes, because
+a row written while the drill runs makes the copy legitimately differ from live,
+and paging someone at 3am for it teaches them to ignore the alarm. The movement
+is reported, never hidden:
+
+```
+DRILL-PASS snapshot=20261218-031500 checks=7/7 live=moved(tolerated)
+  [PASS] live database compared to the snapshot (live moved: notes 1894->1902)
+```
+
+`exact` is right when the comparison target is supposed to be frozen — a restore
+into a fresh environment, an acceptance test, a quiet database. Turning the
+tolerance off never weakens check 5: the archive's fidelity is measured against
+the manifest, not against a database that keeps changing.
 
 ## Use it on your own database
 
@@ -120,7 +144,7 @@ Each run prints one line per destination, so the log is readable a year later:
 
 ```
 SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=2481762 tables=6 rows=1894 files=49 kept=14 pruned=1
-DRILL-PASS snapshot=20261218-031500 checks=6/6
+DRILL-PASS snapshot=20261218-031500 checks=7/7 live=identical
 ```
 
 Add `--json` for the full report, which is what a wrapper should parse.
@@ -138,20 +162,24 @@ was true when the snapshot was taken rather than against the current tree.
 **Encryption here is confidentiality, not authenticity.** AES-256-CBC has no MAC
 over the ciphertext, so a flipped byte may decrypt without complaint. The
 integrity gate is the archive digest in the manifest (check 1) — and the demo
-shows exactly that: it flips one byte and the digest check fails. If you need
-authenticated encryption rather than an audit trail, use `age` or `gpg` and keep
-the drill.
+shows exactly that: it flips one byte and the digest check fails. Note what that
+does and does not buy you: it catches rot and accidents, but an attacker with
+write access to the backup medium could rewrite the archive *and* its manifest
+digest together. If the threat model includes that, keep a copy of the manifest
+off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 
 **A drill without a live source says so.** Run `verify` without `--live` and check
-5 fails with "no live database given", and the verdict line carries
-`live_compared=no`. It never reports a pass it did not earn.
+6 fails with "no live database given", and the verdict line carries
+`live=uncompared`. It never reports a pass it did not earn.
 
 ## What this does not do
 
 - **Not off-site by itself.** It guarantees the copy on the destination you name;
   whether that destination is in another building is your call.
-- **Not incremental.** Each snapshot is a full archive. For a database measured in
-  gigabytes, tune `--keep` and read the byte count in the summary line.
+- **Not incremental.** Each snapshot is a full archive, so bytes written and space
+  used scale with the database: megabytes to low gigabytes is comfortable, tens of
+  gigabytes wants a longer interval and a look at `--keep`. The summary line always
+  prints the archive size, so the growth is visible rather than theoretical.
 - **Not a key manager.** The key file is created once with owner-only permissions
   and never leaves the machine unless you move it. Losing it loses every archive.
 - **Not a schema differ.** Check 5 proves equality, not *what* changed; a failing
@@ -166,10 +194,12 @@ the drill.
 python -m unittest discover -s tests
 ```
 
-40 tests. The interesting ones are the failures: a flipped byte in the archive, a
-row written after the snapshot, an attachment edited in place, a destination on
-the source's own disk, an archive member that tries to escape the restore
-directory, and a corrupt database that must fail a check rather than raise.
+44 tests. The interesting ones are the failures: a flipped byte in the archive, a
+row written after the snapshot (reported as movement, and failed under
+`--live-mode exact`), an attachment edited in place, a destination on the source's
+own disk, an archive member that tries to escape the restore directory, a manifest
+whose content digest was edited, and a corrupt database that must fail a check
+rather than raise.
 
 ## Layout
 
@@ -177,7 +207,7 @@ directory, and a corrupt database that must fail a check rather than raise.
 restore_drill/
   crypto.py     AES-256-CBC at rest through the openssl CLI; key handling
   snapshot.py   consistent copy, manifest, destinations, pruning
-  verify.py     the drill: six checks, restore, live comparison
+  verify.py     the drill: seven checks, restore, live comparison in two modes
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults

@@ -79,14 +79,17 @@ def run():
         rep = _show(verify_mod.verify(dests[0], live_db=db, live_files=files, key=key))
         failures += 0 if not rep["ok"] else 1
 
-        # ---------------- 3. a snapshot that is valid but stale ----------------
-        _banner("3. A row written after the snapshot: only the live comparison sees it")
+        # ---------------- 3. a valid snapshot the database has moved past ----------------
+        _banner("3. A row written after the snapshot: drift is named, not guessed at")
         db, files, key, dests = _fresh_snapshot(os.path.join(work, "stale"))
         add_row(db, body="written after the snapshot was taken", owner_id=1)
         rep = _show(verify_mod.verify(dests[0], live_db=db, live_files=files, key=key))
+        failures += 0 if (rep["ok"] and rep["live_moved"]) else 1
+        print("    the archive reproduces exactly what it captured, so the default mode")
+        print("    passes and reports the movement. Ask the same question strictly:")
+        rep = _show(verify_mod.verify(dests[0], live_db=db, live_files=files, key=key,
+                                      live_mode="exact"))
         failures += 0 if not rep["ok"] else 1
-        print("    the archive is intact and the row counts match the manifest -")
-        print("    this is the difference between checking the backup and the restore.")
 
         # ---------------- 4. an attachment edited in place ----------------
         _banner("4. An attachment edited in place: the per-file digest catches it")

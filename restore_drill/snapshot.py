@@ -47,6 +47,33 @@ def _quote(name):
     return '"%s"' % name.replace('"', '""')
 
 
+def logical_hash(db_path):
+    """Order-independent fingerprint of every row in every table.
+
+    Table names, column names and each row's values, hashed in sorted order, so it
+    ignores insertion order and page layout and changes the moment a row is added,
+    changed or lost. Recorded at snapshot time so a later drill can prove the archive
+    reproduces exactly what was written, independent of how the live database has
+    moved on since.
+    """
+    h = hashlib.sha256()
+    conn = sqlite3.connect(db_path)
+    try:
+        names = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        for name in names:
+            q = _quote(name)
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % q)]
+            h.update(("T:%s|%s\n" % (name, ",".join(cols))).encode())
+            rows = conn.execute("SELECT * FROM %s" % q).fetchall()
+            for row in sorted(repr(r) for r in rows):
+                h.update((row + "\n").encode())
+    finally:
+        conn.close()
+    return h.hexdigest()
+
+
+
 def table_counts(conn):
     out = {}
     for (name,) in conn.execute(
@@ -186,6 +213,7 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
             "sha256": sha256_file(enc_path),
             "integrity": integrity,
             "tables": counts,
+            "content_sha256": logical_hash(tmp_db),
             "files": files,
             "same_device_warning": bool(rep["same_device"]),
         }
