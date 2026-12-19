@@ -1,5 +1,7 @@
 # restore-drill
 
+[![tests](https://github.com/mcarterlab/restore-drill/actions/workflows/tests.yml/badge.svg)](https://github.com/mcarterlab/restore-drill/actions/workflows/tests.yml)
+
 Snapshot a SQLite database into an encrypted archive, then **prove the archive
 restores** — by restoring it and comparing the contents to the live database.
 
@@ -24,6 +26,12 @@ stand in for the database?", and it treats those as different questions:
   transaction on each side of the copy, so the manifest can say whether the copy is
   provably identical to a real state the live database had (`capture=proven`), or
   admit that writers were active and claim nothing.
+
+![one real drill run: eight checks, all passing](docs/strip.svg)
+
+*That strip is generated from a real run on synthetic data — the fixture is committed,
+the renderer is in `tools/`, and a test fails if either stops matching. There is also a
+rendered page of the same run: <https://mcarterlab.github.io/restore-drill/>.*
 
 Python 3.8+ (CI: 3.8, 3.10, 3.12 and Windows 3.12), standard library only. The one external dependency is the `openssl`
 command-line tool, which ships with Git for Windows, macOS and every mainstream
@@ -243,7 +251,7 @@ the key has the archives too.
 python -m unittest discover -s tests
 ```
 
-71 tests. The interesting ones are the failures: a flipped byte in the archive, a
+73 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -262,7 +270,7 @@ restore_drill/
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          71 tests, standard library unittest
+tests/          73 tests, standard library unittest
 ```
 
 ## Reviewing this repo

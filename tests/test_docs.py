@@ -92,6 +92,30 @@ class ReadmeTest(unittest.TestCase):
         for line in doc_drill:
             self.assertEqual(keys(line), keys(verify.summary_line(drill_rep)), line)
 
+    def test_the_strip_and_the_page_match_the_captured_run(self):
+        """The image is generated, so it cannot drift into being a lie."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "render_docs", os.path.join(ROOT, "tools", "render_docs.py"))
+        render = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(render)
+        run = render.load()
+        with open(os.path.join(ROOT, "docs", "strip.svg"), encoding="utf-8") as f:
+            committed_strip = f.read()
+        with open(os.path.join(ROOT, "docs", "index.html"), encoding="utf-8") as f:
+            committed_page = f.read()
+        self.assertEqual(committed_strip, render.strip_svg(run),
+                         "docs/strip.svg is stale - re-run tools/capture_demo.py + "
+                         "tools/render_docs.py")
+        self.assertEqual(committed_page, render.page_html(run),
+                         "docs/index.html is stale - re-run the renderers")
+
+    def test_the_readme_points_at_an_artifact_that_exists(self):
+        text = _readme()
+        for name in ("docs/strip.svg", "docs/index.html", "docs/runs/latest.json"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
+        self.assertIn("docs/strip.svg", text)
+
     def test_the_declared_version_matches_pyproject(self):
         import restore_drill
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:

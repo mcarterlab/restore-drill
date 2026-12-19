@@ -10,7 +10,7 @@ already know about. Anything on that list is a conversation we want to have; any
 ```sh
 git clone https://github.com/mcarterlab/restore-drill && cd restore-drill
 python -m restore_drill.demo          # ~10 s, synthetic data only, no network
-python -m unittest discover -s tests  # 71 tests, standard library unittest
+python -m unittest discover -s tests  # 73 tests, standard library unittest
 ```
 
 Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothing else.

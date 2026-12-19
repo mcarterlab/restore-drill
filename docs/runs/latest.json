@@ -1,0 +1,70 @@
+{
+  "captured_at": "2026-12-19T01:04:15Z",
+  "checks": [
+    {
+      "detail": "7d91b0ed4f2bba34..",
+      "name": "manifest is authenticated",
+      "passed": true
+    },
+    {
+      "detail": "2acceb8d253317b5..",
+      "name": "archive digest matches manifest",
+      "passed": true
+    },
+    {
+      "detail": "",
+      "name": "decrypts and unpacks",
+      "passed": true
+    },
+    {
+      "detail": "ok",
+      "name": "integrity_check is ok",
+      "passed": true
+    },
+    {
+      "detail": "2 tables",
+      "name": "table counts match manifest",
+      "passed": true
+    },
+    {
+      "detail": "755ebcb09256db64..",
+      "name": "content matches the snapshot's own fingerprint",
+      "passed": true
+    },
+    {
+      "detail": "identical",
+      "name": "live database compared to the snapshot",
+      "passed": true
+    },
+    {
+      "detail": "12 files",
+      "name": "files match their digests",
+      "passed": true
+    }
+  ],
+  "manifest": {
+    "bytes": 1072,
+    "capture": {
+      "equals_after": true,
+      "equals_before": true,
+      "live_after_sha256": "755ebcb09256db646cd85d3f67dca4c57b5ba2ca5d11c3dddf1cf914ec8c8cde",
+      "live_before_sha256": "755ebcb09256db646cd85d3f67dca4c57b5ba2ca5d11c3dddf1cf914ec8c8cde",
+      "live_unchanged": true,
+      "verdict": "proven"
+    },
+    "cipher": "aes-256-cbc/pbkdf2-200000",
+    "content_sha256": "755ebcb09256db646cd85d3f67dca4c57b5ba2ca5d11c3dddf1cf914ec8c8cde",
+    "files": 12,
+    "hash_format": "canonical/1",
+    "sha256": "2acceb8d253317b5afbc228d0598d3a206e5f7a51157ceeae76f76080fefa5c2",
+    "tables": {
+      "notes": 30,
+      "users": 6
+    }
+  },
+  "note": "One real run of restore_drill on synthetic data - a generated SQLite database and twelve attachment files. No real database was touched.",
+  "passed": 8,
+  "snapshot_line": "SNAPSHOT-OK dest=C:\\Users\\media\\AppData\\Local\\Temp\\capture-x168qtul\\copy-a bytes=1072 tables=2 rows=36 files=12 kept=1 pruned=0 capture=proven warning=same-device",
+  "summary": "DRILL-PASS snapshot=20261218-200414 checks=8/8 live=identical capture=proven",
+  "total": 8
+}

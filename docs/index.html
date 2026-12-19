@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>restore-drill - one real drill, every check</title>
+<meta name="description" content="A backup you have never restored is a hope, not a backup. One real drill run: eight checks, the capture verdict, and the manifest they were written from.">
+<style>
+  :root{--bg:#0b0d10;--panel:#12151a;--line:#232a33;--ink:#e8ecf1;--dim:#9aa4b2;
+    --pass:#5cb588;--bad:#e0655f;--accent:#6b9bd8;--mono:ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Consolas, &quot;Liberation Mono&quot;, Menlo, monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:0 20px 80px;
+    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:900px;margin:0 auto}
+  .kicker{margin:56px 0 10px;font:600 12px/1 var(--mono);letter-spacing:.22em;
+    text-transform:uppercase;color:var(--accent)}
+  h1{margin:0 0 16px;font-size:clamp(26px,4.6vw,40px);line-height:1.1;letter-spacing:-.02em}
+  .lede{color:var(--dim);max-width:64ch;margin:0 0 32px}
+  .lede b{color:var(--ink);font-weight:600}
+  .verdict{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;
+    background:rgba(92,181,136,.07);border:1px solid var(--line);border-radius:12px;
+    padding:16px 20px;margin-bottom:20px}
+  .verdict .big{font:700 22px/1 var(--mono);color:var(--pass)}
+  .verdict .sub{color:var(--dim);font:13.5px/1.5 var(--mono);word-break:break-all}
+  table{width:100%;border-collapse:collapse;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  td{padding:11px 16px;border-top:1px solid var(--line);vertical-align:top;font-size:15px}
+  tr:first-child td{border-top:0}
+  td.n{color:var(--dim);font:600 13px/1.6 var(--mono);width:30px}
+  td.p{font:700 11px/1.8 var(--mono);letter-spacing:.08em;text-align:right;width:62px}
+  td.p.ok{color:var(--pass)} td.p.bad{color:var(--bad)}
+  td.d{color:var(--dim);font:13px/1.6 var(--mono);word-break:break-word}
+  h2{font:600 12px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;
+    color:var(--dim);margin:44px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .fact{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .fact .k{font:600 10.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .fact .v{font:600 18px/1.3 var(--mono);margin-top:9px;word-break:break-all}
+  .fact .n{color:var(--dim);font-size:13px;margin-top:6px}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:16px 18px;overflow:auto;font:13px/1.7 var(--mono)}
+  .cap{color:var(--dim);font-size:13px;margin-top:12px}
+  footer{margin-top:48px;color:var(--dim);font:12.5px/1.75 var(--mono);
+    border-top:1px solid var(--line);padding-top:16px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body><div class="wrap">
+  <div class="kicker">restore-drill - one real run</div>
+  <h1>A backup you have never restored is a hope, not a backup.</h1>
+  <p class="lede">This is one drill, unedited: a generated SQLite database and twelve
+    attachment files, snapshotted to two destinations, restored into a throwaway directory,
+    and checked <b>eight</b> ways. Five checks read the container and its records; three
+    read the data. Every number below came out of that run.</p>
+
+  <div class="verdict">
+    <span class="big">8 / 8 PASS</span>
+    <span class="sub">DRILL-PASS snapshot=20261218-200414 checks=8/8 live=identical capture=proven</span>
+  </div>
+
+  <table>
+    <tr><td class="n">1</td><td class="t">manifest is authenticated</td><td class="p ok">PASS</td><td class="d">7d91b0ed4f2bba34..</td></tr>
+    <tr><td class="n">2</td><td class="t">archive digest matches manifest</td><td class="p ok">PASS</td><td class="d">2acceb8d253317b5..</td></tr>
+    <tr><td class="n">3</td><td class="t">decrypts and unpacks</td><td class="p ok">PASS</td><td class="d"></td></tr>
+    <tr><td class="n">4</td><td class="t">integrity_check is ok</td><td class="p ok">PASS</td><td class="d">ok</td></tr>
+    <tr><td class="n">5</td><td class="t">table counts match manifest</td><td class="p ok">PASS</td><td class="d">2 tables</td></tr>
+    <tr><td class="n">6</td><td class="t">content matches the snapshot's own fingerprint</td><td class="p ok">PASS</td><td class="d">755ebcb09256db64..</td></tr>
+    <tr><td class="n">7</td><td class="t">live database compared to the snapshot</td><td class="p ok">PASS</td><td class="d">identical</td></tr>
+    <tr><td class="n">8</td><td class="t">files match their digests</td><td class="p ok">PASS</td><td class="d">12 files</td></tr>
+  </table>
+
+  <h2>What the manifest recorded</h2>
+  <div class="grid">
+    <div class="fact"><div class="k">tables</div><div class="v">2</div><div class="n">36 rows, counted on the restored copy</div></div>
+    <div class="fact"><div class="k">archive</div><div class="v">1072 B</div><div class="n">aes-256-cbc/pbkdf2-200000</div></div>
+    <div class="fact"><div class="k">capture</div><div class="v">proven</div><div class="n">live identical before and after the copy</div></div>
+    <div class="fact"><div class="k">fingerprint</div><div class="v">canonical/1</div><div class="n">755ebcb09256db64..</div></div>
+    <div class="fact"><div class="k">files</div><div class="v">12</div><div class="n">attachments in the same archive</div></div>
+    <div class="fact"><div class="k">archive digest</div><div class="v">2acceb8d253317b5..</div><div class="n">of the encrypted file</div></div>
+  </div>
+
+  <h2>Run it yourself</h2>
+  <pre>git clone https://github.com/mcarterlab/restore-drill
+cd restore-drill
+python -m restore_drill.demo</pre>
+  <p class="cap">No install, no database of your own, no network. The demo breaks four
+    things on purpose afterwards, and asserts that each one is caught.</p>
+
+  <footer>
+    Captured 2026-12-19T01:04:15Z on synthetic data. One real run of restore_drill on synthetic data - a generated SQLite database and twelve attachment files. No real database was touched.<br>
+    Source, tests and the manifest format:
+    <a href="https://github.com/mcarterlab/restore-drill">github.com/mcarterlab/restore-drill</a>
+  </footer>
+</div></body>
+</html>

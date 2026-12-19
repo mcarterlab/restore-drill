@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="305" viewBox="0 0 900 305" role="img" aria-label="restore-drill drill output: 8 of 8 checks pass">
+  <rect x="1" y="1" width="898" height="303" rx="10" fill="#0b0d10" stroke="#232a33"/>
+  <path d="M1 11a10 10 0 0 1 10-10h878 a10 10 0 0 1 10 10v41 h-898 z" fill="#12151a"/>
+  <line x1="1" y1="52" x2="899" y2="52" stroke="#232a33"/>
+  <circle cx="24" cy="26" r="5" fill="#e0655f"/>
+  <circle cx="42" cy="26" r="5" fill="#d8a24a"/>
+  <circle cx="60" cy="26" r="5" fill="#5cb588"/>
+  <text x="88" y="31" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13" fill="#9aa4b2">restore-drill run --config restore-drill.json</text>
+  <text x="26" y="78" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">DRILL-PASS snapshot=20261218-200414 checks=8/8 live=identical capture=proven</text>
+  <text x="26" y="101" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] manifest is authenticated (7d91b0ed4f2bba34..)</text>
+  <text x="26" y="124" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] archive digest matches manifest (2acceb8d253317b5..)</text>
+  <text x="26" y="147" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] decrypts and unpacks</text>
+  <text x="26" y="170" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] integrity_check is ok (ok)</text>
+  <text x="26" y="193" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] table counts match manifest (2 tables)</text>
+  <text x="26" y="216" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] content matches the snapshot's own fingerprint (755ebcb09256db64..)</text>
+  <text x="26" y="239" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] live database compared to the snapshot (identical)</text>
+  <text x="26" y="262" font-family="ui-monospace, SFMono-Regular, SF Mono, Consolas, Liberation Mono, Menlo, monospace" font-size="13.5" fill="#5cb588" xml:space="preserve">  [PASS] files match their digests (12 files)</text>
+</svg>
