@@ -5,7 +5,6 @@ import unittest
 
 from restore_drill import crypto
 
-
 class CryptoTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -70,7 +69,6 @@ class CryptoTest(unittest.TestCase):
             f.write(data[: len(data) // 2])
         with self.assertRaises(RuntimeError):
             crypto.decrypt_file(enc, os.path.join(self.dir, "x.out"), key=self.key)
-
 
 if __name__ == "__main__":
     unittest.main()

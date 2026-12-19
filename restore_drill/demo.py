@@ -21,11 +21,9 @@ from . import snapshot as snap
 from . import verify as verify_mod
 from .synth import add_row, make_db, make_files
 
-
 def _banner(text):
     print("\n" + text)
     print("-" * len(text))
-
 
 def _show(rep):
     print("  " + verify_mod.summary_line(rep))
@@ -34,14 +32,12 @@ def _show(rep):
                                  (" (%s)" % detail) if detail else ""))
     return rep
 
-
 def _workspace(root, size=(6, 30)):
     """A synthetic database plus attachments, and a key, all inside `root`."""
     os.makedirs(root, exist_ok=True)
     db = make_db(os.path.join(root, "app.db"), rows=size)
     files = make_files(os.path.join(root, "attachments"), count=12)
     return db, files, os.path.join(root, "key")
-
 
 def _fresh_snapshot(root):
     """Snapshot a clean workspace to two destinations; return (db, files, key, dests)."""
@@ -52,7 +48,6 @@ def _fresh_snapshot(root):
         if not rep["ok"]:
             raise SystemExit("demo snapshot failed: %s" % rep["error"])
     return db, files, key, dests
-
 
 def run():
     failures = 0
@@ -109,7 +104,6 @@ def run():
 
     print("\n%d/5 scenarios behaved as designed." % (5 - failures))
     return 0 if failures == 0 else 1
-
 
 if __name__ == "__main__":
     sys.exit(run())

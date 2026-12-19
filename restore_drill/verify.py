@@ -47,11 +47,9 @@ from .snapshot import (ARCHIVE, MANIFEST, logical_hash, sha256_file,
 LIVE_MODES = ("drift", "exact")
 DEFAULT_LIVE_MODE = "drift"
 
-
 def _brief(value, limit=70):
     """One short line, whatever the engine handed back."""
     return " ".join(str(value).split())[:limit]
-
 
 def latest_snapshot(root):
     """The newest snapshot directory under `root`, or None."""
@@ -61,7 +59,6 @@ def latest_snapshot(root):
         os.path.join(root, d) for d in os.listdir(root)
         if os.path.isdir(os.path.join(root, d)) and d[:8].isdigit())
     return snaps[-1] if snaps else None
-
 
 def _safe_extract(tar, dest):
     """Refuse members that would land outside `dest`, then extract."""
@@ -76,7 +73,6 @@ def _safe_extract(tar, dest):
         tar.extractall(dest, filter="data")      # 3.12+
     except TypeError:
         tar.extractall(dest)
-
 
 def _movement(restored_counts, live_path):
     """A short description of how the live table sizes differ from the snapshot."""
@@ -98,7 +94,6 @@ def _movement(restored_counts, live_path):
     if not parts:
         return "rows changed but counts held"
     return "live moved: " + ", ".join(parts[:3])
-
 
 def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
            scratch=None, live_mode=DEFAULT_LIVE_MODE):
@@ -256,7 +251,6 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
     rep["passed"] = sum(1 for c in rep["checks"] if c[1])
     rep["ok"] = rep["total"] > 0 and rep["passed"] == rep["total"]
     return rep
-
 
 def summary_line(rep):
     """One verdict line. Names what was and was not compared, so it cannot mislead."""

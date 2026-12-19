@@ -34,7 +34,6 @@ DEFAULT_KEEP = 20
 ARCHIVE = "snapshot.tar.gz.enc"
 MANIFEST = "manifest.json"
 
-
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -42,10 +41,8 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
-
 def _quote(name):
     return '"%s"' % name.replace('"', '""')
-
 
 def logical_hash_conn(conn):
     """Order-independent fingerprint of every row in every table, on `conn`."""
@@ -61,7 +58,6 @@ def logical_hash_conn(conn):
             h.update((row + "\n").encode())
     return h.hexdigest()
 
-
 def logical_hash(db_path):
     """Order-independent fingerprint of every row in every table.
 
@@ -76,7 +72,6 @@ def logical_hash(db_path):
         return logical_hash_conn(conn)
     finally:
         conn.close()
-
 
 def live_fingerprint(db_path):
     """Fingerprint of the live database inside one read transaction.
@@ -99,7 +94,6 @@ def live_fingerprint(db_path):
             pass
         conn.close()
 
-
 def capture_verdict(snap_hash, before, after):
     """How tightly the copy is pinned to a measured live state.
 
@@ -119,9 +113,6 @@ def capture_verdict(snap_hash, before, after):
         return "pinned"
     return "midflight"
 
-
-
-
 def table_counts(conn):
     out = {}
     for (name,) in conn.execute(
@@ -129,7 +120,6 @@ def table_counts(conn):
         out[name] = conn.execute(
             "SELECT count(*) FROM %s" % _quote(name)).fetchone()[0]
     return out
-
 
 def device_of(path):
     """A stable identity for the filesystem holding `path` (the path need not exist)."""
@@ -146,11 +136,9 @@ def device_of(path):
     except OSError:
         return None
 
-
 def same_device(a, b):
     da, db = device_of(a), device_of(b)
     return da is not None and da == db
-
 
 def _snapshot_name(dest_root):
     base = time.strftime("%Y%m%d-%H%M%S")
@@ -159,7 +147,6 @@ def _snapshot_name(dest_root):
         n += 1
         name = "%s-%d" % (base, n)
     return name
-
 
 def _list_files(files_dir):
     """Every regular file under `files_dir`, as [{path, sha256, bytes}]."""
@@ -175,7 +162,6 @@ def _list_files(files_dir):
                         "sha256": sha256_file(p),
                         "bytes": os.path.getsize(p)})
     return out
-
 
 def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
              key=None, allow_same_device=False, verify_capture=True):
@@ -313,7 +299,6 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
         return rep
     finally:
         shutil.rmtree(work, ignore_errors=True)
-
 
 def summary_line(rep):
     """One line per destination, for a cron log or a terminal."""

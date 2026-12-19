@@ -9,7 +9,6 @@ import unittest
 
 from restore_drill import demo
 
-
 class DemoTest(unittest.TestCase):
     def test_demo_every_scenario_behaves_as_designed(self):
         out = io.StringIO()
@@ -27,7 +26,6 @@ class DemoTest(unittest.TestCase):
             demo.run()
         for line in out.getvalue().splitlines():
             self.assertLess(len(line), 400, line)
-
 
 if __name__ == "__main__":
     unittest.main()

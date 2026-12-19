@@ -35,7 +35,6 @@ _WINDOWS_OPENSSL = [
     r"C:\Program Files (x86)\Git\mingw64\bin\openssl.exe",
 ]
 
-
 def openssl_path():
     """Absolute path to an openssl binary, or raise."""
     if os.name == "nt":
@@ -47,11 +46,9 @@ def openssl_path():
         return p
     raise RuntimeError("openssl not found on PATH - cannot encrypt or decrypt")
 
-
 def key_path(path=None):
     return path or os.environ.get(KEY_ENV) or os.path.join(
         os.path.expanduser("~"), ".restore-drill", "key")
-
 
 def ensure_key(path=None):
     """Return the key file path, creating a 256-bit key and locking it down once."""
@@ -64,7 +61,6 @@ def ensure_key(path=None):
             f.write(secrets.token_hex(32))
         _restrict(p)
     return p
-
 
 def _restrict(p):
     """Owner-only permissions. Best effort, never fatal."""
@@ -79,7 +75,6 @@ def _restrict(p):
     except Exception:
         pass
 
-
 def _run(args):
     kw = {}
     if os.name == "nt":
@@ -88,20 +83,17 @@ def _run(args):
     if r.returncode != 0:
         raise RuntimeError("openssl failed: %s" % (r.stderr or r.stdout or "").strip()[:200])
 
-
 def encrypt_file(src, dst, key=None):
     """AES-256-CBC (PBKDF2, 200k iterations, random salt) src -> dst."""
     k = ensure_key(key)
     _run(["enc", "-aes-256-cbc", "-pbkdf2", "-iter", str(ITERATIONS), "-salt",
           "-in", src, "-out", dst, "-pass", "file:" + k])
 
-
 def decrypt_file(src, dst, key=None):
     """Inverse of encrypt_file. Wrong key, or a truncated file, raises."""
     k = ensure_key(key)
     _run(["enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", str(ITERATIONS),
           "-in", src, "-out", dst, "-pass", "file:" + k])
-
 
 def main(argv=None):
     import sys
@@ -112,7 +104,6 @@ def main(argv=None):
     (encrypt_file if argv[0] == "encrypt" else decrypt_file)(argv[1], argv[2])
     print("ok")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

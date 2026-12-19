@@ -7,7 +7,6 @@ import unittest
 from restore_drill import snapshot as snap
 from tests import fixture
 
-
 class SnapshotTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -154,7 +153,6 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(line.count("\n"), 0)
         self.assertTrue(line.startswith("SNAPSHOT-OK"))
         self.assertIn("files=3", line)
-
 
 if __name__ == "__main__":
     unittest.main()

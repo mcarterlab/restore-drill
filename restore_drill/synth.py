@@ -6,7 +6,6 @@ itself - the engine has no opinion about your schema.
 import os
 import sqlite3
 
-
 def make_db(path, rows=(6, 30)):
     """Create a two-table database with `rows` = (users, notes) and return its path."""
     users, notes = rows
@@ -33,7 +32,6 @@ def make_db(path, rows=(6, 30)):
         conn.close()
     return path
 
-
 def add_row(db, body="a row written after the snapshot", owner_id=1):
     """Insert one note, the way a live application would while the job is asleep."""
     conn = sqlite3.connect(db)
@@ -42,7 +40,6 @@ def add_row(db, body="a row written after the snapshot", owner_id=1):
         conn.commit()
     finally:
         conn.close()
-
 
 def make_files(path, count=12):
     """`count` small text files, one of which the demo edits in place."""

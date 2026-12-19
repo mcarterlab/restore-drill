@@ -13,11 +13,9 @@ from restore_drill import cli, crypto, snapshot, verify
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = os.path.join(ROOT, "README.md")
 
-
 def _readme():
     with open(README, encoding="utf-8") as f:
         return f.read()
-
 
 def _parser_flags():
     p = cli.build_parser()
@@ -28,7 +26,6 @@ def _parser_flags():
         for action in sub._actions:
             flags.update(action.option_strings)
     return {f for f in flags if f not in ("-h", "--help")}
-
 
 class ReadmeTest(unittest.TestCase):
     def test_every_flag_in_the_readme_exists(self):
@@ -101,7 +98,6 @@ class ReadmeTest(unittest.TestCase):
             pyproject = f.read()
         declared = re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1)
         self.assertEqual(restore_drill.__version__, declared)
-
 
 if __name__ == "__main__":
     unittest.main()

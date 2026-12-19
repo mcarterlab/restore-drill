@@ -9,13 +9,11 @@ import unittest
 from restore_drill import cli
 from tests import fixture
 
-
 def run_cli(*argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = cli.main(list(argv))
     return rc, out.getvalue(), err.getvalue()
-
 
 class CliTest(unittest.TestCase):
     def setUp(self):
@@ -139,7 +137,6 @@ class CliTest(unittest.TestCase):
                              "--key", self.key, "--live-mode", "exact")
         self.assertEqual(rc, 1)
         self.assertIn("live database compared to the snapshot", out)
-
 
 if __name__ == "__main__":
     unittest.main()

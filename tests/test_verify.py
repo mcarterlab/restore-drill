@@ -10,7 +10,6 @@ from restore_drill import snapshot as snap
 from restore_drill import verify
 from tests import fixture
 
-
 class VerifyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -188,7 +187,6 @@ class VerifyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify._safe_extract(tar, os.path.join(self.dir, "out"))
         self.assertFalse(os.path.exists(os.path.join(self.dir, "escaped.txt")))
-
 
 if __name__ == "__main__":
     unittest.main()

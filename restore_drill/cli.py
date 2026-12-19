@@ -25,7 +25,6 @@ CONFIG_KEYS = ("db", "files", "destinations", "keep", "scratch", "key",
 
 cfg_holder = {}
 
-
 def load_config(path):
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
@@ -37,13 +36,9 @@ def load_config(path):
     return cfg
 
 
-DEFAULT_CONFIG = "restore-drill.json"
-
-
 def _destinations(args):
     dests = args.dest or cfg_holder.get("destinations") or []
     return list(dests)
-
 
 def cmd_snapshot(args):
     db = args.db or cfg_holder.get("db")
@@ -70,7 +65,6 @@ def cmd_snapshot(args):
         return EXIT_SNAPSHOT
     return EXIT_OK
 
-
 def cmd_verify(args):
     roots = args.root or cfg_holder.get("destinations") or []
     if not roots:
@@ -92,7 +86,6 @@ def cmd_verify(args):
         return EXIT_DRILL
     return EXIT_OK
 
-
 def cmd_run(args):
     """Snapshot to every destination, then drill every destination.
 
@@ -110,7 +103,6 @@ def cmd_run(args):
             or cfg_holder.get("files")
     return cmd_verify(args)
 
-
 def _emit(reports, line_fn, args):
     if args.json:
         print(json.dumps(reports, indent=2, sort_keys=True))
@@ -120,7 +112,6 @@ def _emit(reports, line_fn, args):
         for name, ok, detail in rep.get("checks", []):
             print("  [%s] %s%s" % ("PASS" if ok else "FAIL", name,
                                    (" (%s)" % detail) if detail else ""))
-
 
 def build_parser():
     p = argparse.ArgumentParser(
@@ -177,7 +168,6 @@ def build_parser():
     common(rp)
     return p
 
-
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # a top-level --json has to survive subparser parsing
@@ -202,7 +192,6 @@ def main(argv=None):
             return EXIT_USAGE
 
     return {"snapshot": cmd_snapshot, "verify": cmd_verify, "run": cmd_run}[args.command](args)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
