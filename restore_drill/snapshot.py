@@ -34,6 +34,7 @@ SCHEMA_VERSION = 1
 DEFAULT_KEEP = 20
 ARCHIVE = "snapshot.tar.gz.enc"
 MANIFEST = "manifest.json"
+MANIFEST_MAC = "manifest.hmac"
 
 def sha256_file(path):
     h = hashlib.sha256()
@@ -359,6 +360,11 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
         manifest_path = os.path.join(snap_dir, MANIFEST)
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, sort_keys=True)
+        # authenticate the manifest itself, with the key that never lands on the
+        # medium: without it, "the archive changed" is an assertion the medium's
+        # writer can rewrite
+        with open(os.path.join(snap_dir, MANIFEST_MAC), "w", encoding="ascii") as f:
+            f.write(crypto.mac_file(manifest_path, key=key))
 
         # --- prune to `keep`, and report how many went ---
         snaps = sorted(d for d in glob.glob(os.path.join(dest_root, "*"))

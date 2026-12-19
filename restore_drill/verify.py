@@ -41,8 +41,8 @@ import tarfile
 import tempfile
 
 from . import crypto
-from .snapshot import (ARCHIVE, MANIFEST, hash_for, logical_hash, sha256_file,
-                       table_counts)
+from .snapshot import (ARCHIVE, MANIFEST, MANIFEST_MAC, hash_for, logical_hash,
+                       sha256_file, table_counts)
 
 LIVE_MODES = ("drift", "exact")
 DEFAULT_LIVE_MODE = "drift"
@@ -105,7 +105,7 @@ def _movement(restored_counts, live_path):
     return "live moved: " + ", ".join(parts[:3])
 
 def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
-           scratch=None, live_mode=DEFAULT_LIVE_MODE):
+           scratch=None, live_mode=DEFAULT_LIVE_MODE, allow_unsigned=False):
     """Run the drill against one snapshot under `root`. Returns a report dict."""
     rep = {"ok": False, "snapshot": None, "checks": [], "passed": 0, "total": 0,
            "error": None, "live_compared": False, "live_moved": None,
@@ -126,8 +126,9 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
     if not os.path.isfile(manifest_path):
         rep["error"] = "snapshot has no manifest: %s" % manifest_path
         return rep
-    with open(manifest_path, encoding="utf-8") as f:
-        man = json.load(f)
+    with open(manifest_path, "rb") as f:
+        manifest_bytes = f.read()
+    man = json.loads(manifest_bytes.decode("utf-8"))
     # what the snapshot was able to prove about its own capture, recorded when it
     # was written; the drill reports it rather than re-deriving it
     rep["capture"] = (man.get("capture") or {}).get("verdict", "unmeasured")
@@ -135,7 +136,26 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
 
     work = tempfile.mkdtemp(prefix="drill-", dir=scratch)
     try:
-        # 1 - the archive still matches what was recorded when it was written
+        # 1 - the manifest is authenticated: its digests cannot be rewritten by whoever
+        # can write the medium, because the tag needs a key that lives off it
+        mac_path = os.path.join(snap_dir, MANIFEST_MAC)
+        if not os.path.isfile(mac_path):
+            rep["checks"].append(("manifest is authenticated",
+                                  bool(allow_unsigned),
+                                  "unsigned snapshot" + (" - allowed by flag"
+                                                         if allow_unsigned else "")))
+        else:
+            try:
+                with open(mac_path, encoding="ascii") as f:
+                    recorded_mac = f.read().strip()
+                got_mac = crypto.mac_bytes(manifest_bytes, key=key)
+            except Exception as e:                      # noqa: BLE001
+                rep["checks"].append(("manifest is authenticated", False, _brief(e, 60)))
+            else:
+                rep["checks"].append(("manifest is authenticated",
+                                      got_mac == recorded_mac, got_mac[:16] + ".."))
+
+        # 2 - the archive still matches what was recorded when it was written
         enc = os.path.join(snap_dir, man.get("archive", ARCHIVE))
         if not os.path.isfile(enc):
             rep["checks"].append(("archive present", False, "missing: %s" % enc))

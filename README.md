@@ -39,24 +39,25 @@ python -m restore_drill.demo
 
 No install, no database of your own, no network. The demo creates a synthetic
 database and a dozen attachments in a temporary directory, snapshots them to two
-destinations, drills both (**7/7 checks**), then breaks four things on purpose
+destinations, drills both (**8/8 checks**), then breaks four things on purpose
 and shows which check catches each. Every scenario is asserted — if a deliberate
 fault ever starts passing, the demo exits non-zero.
 
-## The seven checks
+## The eight checks
 
 | # | Check | The question it answers |
 |---|-------|-------------------------|
-| 1 | archive digest matches the manifest | has the stored file changed since it was written? |
-| 2 | decrypts and unpacks | is the key right and the container intact? |
-| 3 | `integrity_check` is ok | does the engine accept the restored database? |
-| 4 | table counts match the manifest | is every table the size it was promised to be? |
-| 5 | content matches the snapshot's **own fingerprint** | does the archive reproduce exactly what it captured? |
-| 6 | live database, compared to the snapshot | how far has reality moved since then? |
-| 7 | files match their digests | did everything that travelled with the database survive? |
+| 1 | **manifest is authenticated** | did the digests on this medium come from us, or from whoever can write it? |
+| 2 | archive digest matches the manifest | has the stored file changed since it was written? |
+| 3 | decrypts and unpacks | is the key right and the container intact? |
+| 4 | `integrity_check` is ok | does the engine accept the restored database? |
+| 5 | table counts match the manifest | is every table the size it was promised to be? |
+| 6 | content matches the snapshot's **own fingerprint** | does the archive reproduce exactly what it captured? |
+| 7 | live database, compared to the snapshot | how far has reality moved since then? |
+| 8 | files match their digests | did everything that travelled with the database survive? |
 
-Checks 1–4 read the container. Checks 5 and 7 read the **data**, and 5 is the
-one that cannot lie: the snapshot records an order-independent fingerprint of
+Checks 1–5 read the container and its records. Checks 6 and 8 read the **data**, and
+6 is the one that cannot lie: the snapshot records an order-independent fingerprint of
 its own contents when it is written (table names, column names, every row's
 values, hashed in sorted order), and the drill proves the archive reproduces
 that fingerprint exactly. Row insertion order and page layout do not affect it;
@@ -66,7 +67,7 @@ digest cannot be changed by a Python release; a known-answer test pins it, and m
 written in the older `repr`-based format still verify through a recorded
 `hash_format`.
 
-Check 6 answers the other question — *is this snapshot still current?* — and it
+Check 7 answers the other question — *is this snapshot still current?* — and it
 is the one that cannot be a plain equality test on a database in use. `verify`
 therefore has two modes:
 
@@ -81,13 +82,13 @@ and paging someone at 3am for it teaches them to ignore the alarm. The movement
 is reported, never hidden:
 
 ```
-DRILL-PASS snapshot=20261218-031500 checks=7/7 live=moved(tolerated) capture=proven
+DRILL-PASS snapshot=20261218-031500 checks=8/8 live=moved(tolerated) capture=proven
   [PASS] live database compared to the snapshot (live moved: notes 1894->1902)
 ```
 
 `exact` is right when the comparison target is supposed to be frozen — a restore
 into a fresh environment, an acceptance test, a quiet database. Turning the
-tolerance off never weakens check 5: the archive's fidelity is measured against
+tolerance off never weakens check 6: the archive's fidelity is measured against
 the manifest, not against a database that keeps changing.
 
 ## What the snapshot proves about its own moment
@@ -153,6 +154,7 @@ The flags that are not in the examples:
 | `--scratch DIR` | where the temporary copy and restore work happens (default: the system temp dir) |
 | `--allow-same-device` | accept a destination on the source's own filesystem; recorded as a warning in the manifest |
 | `--no-capture-check` | skip the fingerprints that pin the copy to a live state (`capture=unmeasured`) |
+| `--allow-unsigned-manifests` | drill a snapshot written before manifests were authenticated (records the check as allowed, not as passed) |
 | `--json` | print the full report instead of summary lines |
 
 `--key` defaults to `~/.restore-drill/key`, created on first use with owner-only
@@ -191,7 +193,7 @@ Each run prints one line per destination, so the log is readable a year later:
 
 ```
 SNAPSHOT-OK dest=/mnt/backup-a/restore-drill bytes=2481762 tables=6 rows=1894 files=49 kept=14 pruned=1 capture=proven
-DRILL-PASS snapshot=20261218-031500 checks=7/7 live=identical capture=proven
+DRILL-PASS snapshot=20261218-031500 checks=8/8 live=identical capture=proven
 ```
 
 Add `--json` for the full report, which is what a wrapper should parse.
@@ -206,14 +208,14 @@ that can delete the only good copy.
 per snapshot and never rewritten, so a later verification compares against what
 was true when the snapshot was taken rather than against the current tree.
 
-**Encryption here is confidentiality, not authenticity.** AES-256-CBC has no MAC
-over the ciphertext, so a flipped byte may decrypt without complaint. The
-integrity gate is the archive digest in the manifest (check 1) — and the demo
-shows exactly that: it flips one byte and the digest check fails. Note what that
-does and does not buy you: it catches rot and accidents, but an attacker with
-write access to the backup medium could rewrite the archive *and* its manifest
-digest together. If the threat model includes that, keep a copy of the manifest
-off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
+**The ciphertext is not authenticated; the manifest is.** AES-256-CBC has no MAC
+over the archive, so a flipped byte may decrypt without complaint — the archive digest
+is what catches it, and the demo shows exactly that. That digest lives in the
+manifest, and the manifest is HMAC-SHA256-signed with the backup key, which stays off
+the medium. So rewriting the archive *and* its recorded digest no longer helps: the
+tag will not match without the key. What this does not buy you: the tag is symmetric,
+so it authenticates to the key holder, not to a third party; and an attacker who has
+the key has the archives too.
 
 **A drill without a live source says so.** Run `verify` without `--live` and check
 6 fails with "no live database given", and the verdict line carries
@@ -241,7 +243,7 @@ off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 python -m unittest discover -s tests
 ```
 
-67 tests. The interesting ones are the failures: a flipped byte in the archive, a
+71 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -260,7 +262,7 @@ restore_drill/
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          67 tests, standard library unittest
+tests/          71 tests, standard library unittest
 ```
 
 ## Reviewing this repo

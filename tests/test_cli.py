@@ -41,7 +41,7 @@ class CliTest(unittest.TestCase):
                              "--live", self.db, "--live-files", self.files,
                              "--key", self.key)
         self.assertEqual(rc, 0)
-        self.assertIn("checks=7/7", out)
+        self.assertIn("checks=8/8", out)
 
     def test_capture_check_can_be_switched_off_from_the_command_line(self):
         rc, out, _ = self._snapshot("--no-capture-check")
@@ -106,7 +106,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out.count("SNAPSHOT-OK"), 2)
         rc, out, _ = run_cli("--config", cfg, "verify")
         self.assertEqual(rc, 0)
-        self.assertIn("checks=7/7", out)
+        self.assertIn("checks=8/8", out)
 
     def test_config_with_an_unknown_key_is_rejected(self):
         cfg = os.path.join(self.dir, "bad.json")

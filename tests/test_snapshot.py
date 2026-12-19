@@ -39,6 +39,17 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(man["sha256"], snap.sha256_file(enc))
         self.assertEqual(man["bytes"], os.path.getsize(enc))
 
+    def test_the_manifest_is_authenticated_with_the_key(self):
+        from restore_drill import crypto
+        rep = self._snap()
+        snap_dir = os.path.dirname(rep["manifest"])
+        mac_path = os.path.join(snap_dir, snap.MANIFEST_MAC)
+        self.assertTrue(os.path.isfile(mac_path))
+        with open(mac_path, encoding="ascii") as f:
+            recorded = f.read().strip()
+        self.assertEqual(recorded, crypto.mac_file(rep["manifest"], key=self.key))
+        self.assertEqual(len(recorded), 64)
+
     def test_manifest_records_row_counts_of_the_snapshot(self):
         rep = self._snap()
         with open(rep["manifest"], encoding="utf-8") as f:

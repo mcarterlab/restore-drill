@@ -79,7 +79,8 @@ def cmd_verify(args):
 
     reports = [verify_mod.verify(r, live_db=live, live_files=live_files,
                                  snapshot=getattr(args, "snapshot", None),
-                                 key=key, scratch=scratch, live_mode=mode)
+                                 key=key, scratch=scratch, live_mode=mode,
+                                 allow_unsigned=getattr(args, "allow_unsigned", False))
                for r in roots]
     _emit(reports, verify_mod.summary_line, args)
     if not all(r["ok"] for r in reports):
@@ -155,6 +156,10 @@ def build_parser():
                                         "exact fails on it")}
     for name, kw in sp_common.items():
         vp.add_argument("--" + name.replace("_", "-"), dest=name, **kw)
+    vp.add_argument("--allow-unsigned-manifests", dest="allow_unsigned",
+                    action="store_true",
+                    help="drill snapshots whose manifest has no manifest.hmac "
+                         "(written before the manifest was authenticated)")
     common(vp)
 
     rp = sub.add_parser("run", help="snapshot, then drill, in one command")
@@ -170,6 +175,9 @@ def build_parser():
     rp.add_argument("--live-files", dest="live_files", default=None)
     rp.add_argument("--live-mode", dest="live_mode", default=None,
                     choices=list(verify_mod.LIVE_MODES))
+    rp.add_argument("--allow-unsigned-manifests", dest="allow_unsigned",
+                    action="store_true",
+                    help="drill snapshots written before manifests were authenticated")
     common(rp)
     return p
 

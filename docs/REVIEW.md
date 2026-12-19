@@ -10,7 +10,7 @@ already know about. Anything on that list is a conversation we want to have; any
 ```sh
 git clone https://github.com/mcarterlab/restore-drill && cd restore-drill
 python -m restore_drill.demo          # ~10 s, synthetic data only, no network
-python -m unittest discover -s tests  # 67 tests, standard library unittest
+python -m unittest discover -s tests  # 71 tests, standard library unittest
 ```
 
 Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothing else.
@@ -19,6 +19,7 @@ Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothin
 
 | # | claim | enforced in | what would falsify it |
 |---|-------|-------------|-----------------------|
+| 0 | the manifest's digests are authenticated by a key that lives off the medium | `manifest.hmac`, HMAC-SHA256 over the manifest bytes; verify check 1 | a manifest whose digests were rewritten still passing |
 | 1 | the snapshot is transactionally consistent, not a torn file grab | `snapshot.py` uses SQLite's online backup API against a read-only connection; `test_snapshot_is_readable_while_the_source_is_open` | an uncommitted row appearing in the copy, or a copy that fails `integrity_check` |
 | 2 | the copy is verified before it is stored, and its measurements are recorded | `PRAGMA integrity_check` + per-table counts on the snapshot, written into the manifest | a manifest whose counts disagree with the archive |
 | 3 | a destination on the source's own filesystem is refused by default | `same_device()`; `test_same_device_is_refused_by_default` | a snapshot landing beside its source without the explicit flag |
@@ -33,10 +34,13 @@ Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothin
 
 ## Soft spots — the ones we know about
 
-1. **The manifest is unauthenticated.** Integrity is a sha256 recorded beside the
-   archive. Someone who can write the medium can rewrite both. The digest catches rot
-   and accidents; it does not resist an adversary. Mitigation: keep the manifest off the
-   medium, or put `age`/`gpg` in front of the archive.
+1. **The manifest is authenticated, but only to the key holder.** `manifest.hmac` is
+   HMAC-SHA256 under the backup key, so an attacker with write access to the medium
+   cannot rewrite the archive's recorded digest and have it verify. It is symmetric:
+   it proves nothing to a third party, and an attacker holding the key has the archives
+   anyway. For public verifiability or an adversary who can reach the key, the answer is
+   still external - a detached signature (`age`/`gpg`, `openssl dgst -sign`) with the
+   public half published, or a copy of the manifest kept off the medium.
 2. **`capture=proven` is a measurement of an instant, not a continuous property.** Live
    fingerprints are taken inside one read transaction on each side of the copy; equality
    on both sides pins the copy to a state live demonstrably had. If writers move the

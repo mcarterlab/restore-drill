@@ -33,6 +33,13 @@ class VerifyTest(unittest.TestCase):
         kw.setdefault("live_files", self.live_files)
         return verify.verify(self.dest, **kw)
 
+    def resign(self, manifest_path):
+        """Rewrite the manifest's tag after an intentional edit, as a writer would."""
+        from restore_drill import crypto
+        mac_path = os.path.join(os.path.dirname(manifest_path), snap.MANIFEST_MAC)
+        with open(mac_path, "w", encoding="ascii") as f:
+            f.write(crypto.mac_file(manifest_path, key=self.key))
+
     def _check(self, rep, name):
         for check_name, ok, detail in rep["checks"]:
             if check_name == name:
@@ -43,9 +50,9 @@ class VerifyTest(unittest.TestCase):
         rep = self._verify()
         self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
         self.assertEqual(rep["passed"], rep["total"])
-        self.assertEqual(rep["total"], 7)
+        self.assertEqual(rep["total"], 8)
         self.assertTrue(rep["live_compared"])
-        self.assertIn("checks=7/7", verify.summary_line(rep))
+        self.assertIn("checks=8/8", verify.summary_line(rep))
         self.assertIn("live=identical", verify.summary_line(rep))
 
     def test_the_drill_reports_what_the_capture_measured(self):
@@ -63,6 +70,7 @@ class VerifyTest(unittest.TestCase):
         man["hash_format"] = "repr/v1"
         with open(path, "w", encoding="utf-8") as f:
             json.dump(man, f)
+        self.resign(path)
         rep = self._verify()
         self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
         self.assertEqual(rep["hash_format"], "repr/v1")
@@ -74,6 +82,7 @@ class VerifyTest(unittest.TestCase):
         man.pop("hash_format", None)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(man, f)
+        self.resign(path)
         rep = self._verify()
         # the canonical digest it recorded no longer matches a v1 hasher, and the
         # drill says so instead of quietly rehashing with the new format
@@ -115,6 +124,34 @@ class VerifyTest(unittest.TestCase):
         for mode in ("drift", "exact"):
             rep = self._verify(live_mode=mode)
             self.assertTrue(self._check(rep, "content matches the snapshot's own fingerprint")[0])
+
+    def test_a_rewritten_manifest_fails_authentication(self):
+        path = os.path.join(self.snap_dir, snap.MANIFEST)
+        with open(path, encoding="utf-8") as f:
+            man = json.load(f)
+        man["tables"]["users"] = 999                  # a plausible-looking lie
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(man, f)
+        rep = self._verify()
+        self.assertFalse(rep["ok"])
+        ok, _detail = self._check(rep, "manifest is authenticated")
+        self.assertFalse(ok)
+
+    def test_a_deleted_manifest_tag_fails_authentication(self):
+        os.remove(os.path.join(self.snap_dir, snap.MANIFEST_MAC))
+        rep = self._verify()
+        self.assertFalse(rep["ok"])
+        ok, detail = self._check(rep, "manifest is authenticated")
+        self.assertFalse(ok)
+        self.assertIn("unsigned", detail)
+
+    def test_an_unsigned_snapshot_can_be_drilled_only_when_the_operator_says_so(self):
+        os.remove(os.path.join(self.snap_dir, snap.MANIFEST_MAC))
+        rep = self._verify(allow_unsigned=True)
+        ok, detail = self._check(rep, "manifest is authenticated")
+        self.assertTrue(ok)
+        self.assertIn("allowed", detail)
+        self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
 
     def test_a_manifest_whose_content_digest_was_edited_fails_the_archive_check(self):
         path = os.path.join(self.snap_dir, snap.MANIFEST)

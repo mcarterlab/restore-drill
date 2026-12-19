@@ -17,6 +17,8 @@ encryption wrapper goes wrong:
 The only dependency is the `openssl` command-line tool, which ships with Git for
 Windows, macOS and essentially every Linux distribution.
 """
+import hashlib
+import hmac as _hmac
 import os
 import secrets
 import shutil
@@ -74,6 +76,30 @@ def _restrict(p):
             os.chmod(p, 0o600)
     except Exception:
         pass
+
+def key_bytes(key=None):
+    """The key file's contents as bytes. Read, never printed."""
+    with open(ensure_key(key), "rb") as f:
+        return f.read().strip()
+
+
+def mac_bytes(data, key=None):
+    """HMAC-SHA256 of `data` under the backup key, as hex.
+
+    This is what closes the manifest's trust hole: the digest that says "the archive
+    has not changed" can no longer be rewritten by whoever can write the backup
+    medium, because producing a matching tag requires the key, and the key lives off
+    the medium. It is symmetric, so it authenticates to the key holder - it is not a
+    public signature and does not prove the archive to a third party.
+    """
+    return _hmac.new(key_bytes(key), data, hashlib.sha256).hexdigest()
+
+
+def mac_file(path, key=None):
+    """HMAC-SHA256 of a file's bytes, as hex."""
+    with open(path, "rb") as f:
+        return mac_bytes(f.read(), key)
+
 
 def _run(args):
     kw = {}
