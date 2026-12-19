@@ -10,7 +10,7 @@ already know about. Anything on that list is a conversation we want to have; any
 ```sh
 git clone https://github.com/mcarterlab/restore-drill && cd restore-drill
 python -m restore_drill.demo          # ~10 s, synthetic data only, no network
-python -m unittest discover -s tests  # 60 tests, standard library unittest
+python -m unittest discover -s tests  # 67 tests, standard library unittest
 ```
 
 Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothing else.
@@ -42,10 +42,12 @@ Needs `openssl` on PATH (Git for Windows, macOS, every mainstream Linux). Nothin
    on both sides pins the copy to a state live demonstrably had. If writers move the
    database between the second fingerprint and the manifest write, the record is one
    measurement stale — and it says `proven` about *that* instant, which is true.
-3. **The content fingerprint is `repr()`-based.** It depends on CPython's repr being
-   stable for the types stored (float incl. -0.0 and DBL_MAX, unicode, NULL, blobs,
-   integers). A known-answer test pins the digest; a type whose repr changes would
-   surface as a false mismatch, not silent corruption.
+3. **The content fingerprint is canonical, with a legacy path.** `canonical/1` tags and
+   length-prefixes each value by SQLite type (reals as IEEE-754 bits), so no CPython
+   release can move the digest; a known-answer test pins it. Manifests written in the
+   earlier `repr` form still verify through their recorded `hash_format`, and one with no
+   format at all is read as the older form rather than rehashed. A value type outside
+   SQLite's five raises rather than being encoded by guesswork.
 4. **The capture measurement costs two extra passes over the live database**, and on a
    rollback-journal database holds a shared lock for each pass. `--no-capture-check`
    exists for that reason and records `unmeasured`.

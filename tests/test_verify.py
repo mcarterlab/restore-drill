@@ -48,6 +48,38 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("checks=7/7", verify.summary_line(rep))
         self.assertIn("live=identical", verify.summary_line(rep))
 
+    def test_the_drill_reports_what_the_capture_measured(self):
+        rep = self._verify()
+        self.assertEqual(rep["capture"], "proven")
+        self.assertEqual(rep["hash_format"], "canonical/1")
+        self.assertIn("capture=proven", verify.summary_line(rep))
+
+    def test_a_manifest_written_in_the_v1_format_still_verifies(self):
+        from restore_drill.snapshot import legacy_repr_hash
+        path = os.path.join(self.snap_dir, snap.MANIFEST)
+        with open(path, encoding="utf-8") as f:
+            man = json.load(f)
+        man["content_sha256"] = legacy_repr_hash(self.db)
+        man["hash_format"] = "repr/v1"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(man, f)
+        rep = self._verify()
+        self.assertTrue(rep["ok"], [c for c in rep["checks"] if not c[1]])
+        self.assertEqual(rep["hash_format"], "repr/v1")
+
+    def test_a_manifest_without_a_hash_format_is_read_as_v1_not_rehashed(self):
+        path = os.path.join(self.snap_dir, snap.MANIFEST)
+        with open(path, encoding="utf-8") as f:
+            man = json.load(f)
+        man.pop("hash_format", None)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(man, f)
+        rep = self._verify()
+        # the canonical digest it recorded no longer matches a v1 hasher, and the
+        # drill says so instead of quietly rehashing with the new format
+        self.assertFalse(rep["ok"])
+        self.assertEqual(rep["hash_format"], "repr/v1")
+
     def test_one_flipped_byte_in_the_archive_fails_the_digest_check(self):
         enc = os.path.join(self.snap_dir, snap.ARCHIVE)
         with open(enc, "r+b") as f:

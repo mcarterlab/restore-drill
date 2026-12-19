@@ -41,11 +41,20 @@ import tarfile
 import tempfile
 
 from . import crypto
-from .snapshot import (ARCHIVE, MANIFEST, logical_hash, sha256_file,
+from .snapshot import (ARCHIVE, MANIFEST, hash_for, logical_hash, sha256_file,
                        table_counts)
 
 LIVE_MODES = ("drift", "exact")
 DEFAULT_LIVE_MODE = "drift"
+
+def _hash_file(path, fmt=None):
+    """Fingerprint `path` with the format the manifest was written in."""
+    conn = sqlite3.connect(path)
+    try:
+        return hash_for(conn, fmt)
+    finally:
+        conn.close()
+
 
 def _brief(value, limit=70):
     """One short line, whatever the engine handed back."""
@@ -100,7 +109,8 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
     """Run the drill against one snapshot under `root`. Returns a report dict."""
     rep = {"ok": False, "snapshot": None, "checks": [], "passed": 0, "total": 0,
            "error": None, "live_compared": False, "live_moved": None,
-           "live_mode": live_mode, "capture": "unmeasured"}
+           "live_mode": live_mode, "capture": "unmeasured",
+           "hash_format": None}
 
     if live_mode not in LIVE_MODES:
         rep["error"] = "unknown live_mode %r (use one of %s)" % (
@@ -121,6 +131,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
     # what the snapshot was able to prove about its own capture, recorded when it
     # was written; the drill reports it rather than re-deriving it
     rep["capture"] = (man.get("capture") or {}).get("verdict", "unmeasured")
+    rep["hash_format"] = man.get("hash_format") or "repr/v1"
 
     work = tempfile.mkdtemp(prefix="drill-", dir=scratch)
     try:
@@ -186,7 +197,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                                   False, "manifest predates content digests - re-snapshot"))
         else:
             try:
-                restored_hash = logical_hash(db_path)
+                restored_hash = _hash_file(db_path, man.get("hash_format"))
             except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
                 rep["checks"].append(("content matches the snapshot's own fingerprint",
                                       False, "unreadable: %s" % _brief(e, 60)))
@@ -204,7 +215,7 @@ def verify(root, live_db=None, live_files=None, snapshot=None, key=None,
                                   "no live database given - run with --live"))
         else:
             try:
-                live_hash = logical_hash(live_db)
+                live_hash = _hash_file(live_db, man.get("hash_format"))
             except (sqlite3.Error, UnicodeDecodeError, ValueError) as e:
                 rep["checks"].append(("live database compared to the snapshot",
                                       False, "unreadable: %s" % _brief(e, 60)))

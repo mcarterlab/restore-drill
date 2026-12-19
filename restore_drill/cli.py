@@ -138,7 +138,10 @@ def build_parser():
     sp.add_argument("--allow-same-device", action="store_true",
                     help="accept a destination on the source's own filesystem")
     sp.add_argument("--no-capture-check", action="store_true",
-                    help="skip the fingerprints that pin the copy to a live state")
+                    help="skip the capture fingerprints. Use this if the database is a "
+                         "rollback-journal file whose writers cannot wait: measuring "
+                         "capture reads every table twice and holds a shared lock for "
+                         "each pass. The manifest then records capture=unmeasured")
     common(sp)
 
     vp = sub.add_parser("verify", help="restore each snapshot and compare it to the live data")
@@ -160,7 +163,9 @@ def build_parser():
     rp.add_argument("--dest", action="append", default=None)
     rp.add_argument("--keep", type=int, default=None)
     rp.add_argument("--allow-same-device", action="store_true")
-    rp.add_argument("--no-capture-check", action="store_true")
+    rp.add_argument("--no-capture-check", action="store_true",
+                    help="skip the capture fingerprints (see: shared lock on "
+                         "rollback-journal databases) - records capture=unmeasured")
     rp.add_argument("--live", default=None)
     rp.add_argument("--live-files", dest="live_files", default=None)
     rp.add_argument("--live-mode", dest="live_mode", default=None,

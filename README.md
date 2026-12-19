@@ -60,7 +60,11 @@ one that cannot lie: the snapshot records an order-independent fingerprint of
 its own contents when it is written (table names, column names, every row's
 values, hashed in sorted order), and the drill proves the archive reproduces
 that fingerprint exactly. Row insertion order and page layout do not affect it;
-a single added, changed or lost row does.
+a single added, changed or lost row does. The encoding is canonical — integers as
+decimal, reals as their IEEE-754 bits, text as UTF-8, blobs as their bytes — so the
+digest cannot be changed by a Python release; a known-answer test pins it, and manifests
+written in the older `repr`-based format still verify through a recorded
+`hash_format`.
 
 Check 6 answers the other question — *is this snapshot still current?* — and it
 is the one that cannot be a plain equality test on a database in use. `verify`
@@ -237,7 +241,7 @@ off the medium, or put `age`/`gpg` in front of the archive and keep the drill.
 python -m unittest discover -s tests
 ```
 
-60 tests. The interesting ones are the failures: a flipped byte in the archive, a
+67 tests. The interesting ones are the failures: a flipped byte in the archive, a
 row written after the snapshot (reported as movement, and failed under
 `--live-mode exact`), an attachment edited in place, a destination on the source's
 own disk, an archive member that tries to escape the restore directory, a manifest
@@ -256,7 +260,7 @@ restore_drill/
   cli.py        snapshot / verify / run, config file, exit codes
   synth.py      synthetic database and files (demo + tests only)
   demo.py       the one-command proof, including four deliberate faults
-tests/          60 tests, standard library unittest
+tests/          67 tests, standard library unittest
 ```
 
 ## Reviewing this repo

@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import sqlite3
+import struct
 import tarfile
 import tempfile
 import time
@@ -44,8 +45,62 @@ def sha256_file(path):
 def _quote(name):
     return '"%s"' % name.replace('"', '""')
 
+def _lp(payload):
+    """Length-prefix, so concatenation can never be misread as a different value."""
+    return len(payload).to_bytes(8, "big") + payload
+
+
+def _encode_value(value):
+    """One SQLite value as bytes, with no dependence on repr() or the interpreter.
+
+    SQLite hands back exactly five types. Each is tagged and length-prefixed:
+    integers as decimal ASCII, reals as their IEEE-754 bits, text as UTF-8, blobs as
+    their bytes, NULL as a tag alone. A float written with struct.pack cannot be
+    reformatted by a future CPython, which is the point: a snapshot taken by 3.8 and
+    drilled by 3.12 must produce the same digest.
+    """
+    if value is None:
+        return b"\x00"
+    if isinstance(value, bool):          # sqlite3 does not return bools; be explicit
+        raise TypeError("unsupported column value: bool")
+    if isinstance(value, int):
+        return b"\x01" + _lp(str(value).encode("ascii"))
+    if isinstance(value, float):
+        return b"\x02" + struct.pack(">d", value)
+    if isinstance(value, str):
+        return b"\x03" + _lp(value.encode("utf-8"))
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return b"\x04" + _lp(bytes(value))
+    raise TypeError("unsupported column value of type %r" % type(value).__name__)
+
+
+HASH_FORMAT = "canonical/1"
+
+
 def logical_hash_conn(conn):
-    """Order-independent fingerprint of every row in every table, on `conn`."""
+    """Order-independent fingerprint of every row in every table, on `conn`.
+
+    Table and column names, then every row's tagged values, sorted by their encoded
+    bytes so insertion order and page layout cannot matter.
+    """
+    h = hashlib.sha256()
+    h.update(b"restore-drill/" + HASH_FORMAT.encode("ascii") + b"\n")
+    names = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    for name in names:
+        q = _quote(name)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(%s)" % q)]
+        h.update(b"\x05" + _lp(name.encode("utf-8"))
+                 + _lp(",".join(cols).encode("utf-8")))
+        rows = conn.execute("SELECT * FROM %s" % q).fetchall()
+        encoded = sorted(b"".join(_encode_value(v) for v in row) for row in rows)
+        for row_bytes in encoded:
+            h.update(_lp(row_bytes))
+    return h.hexdigest()
+
+
+def legacy_repr_hash_conn(conn):
+    """The v1 fingerprint: repr() of each row. Kept only to verify old manifests."""
     h = hashlib.sha256()
     names = [r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
@@ -57,6 +112,19 @@ def logical_hash_conn(conn):
         for row in sorted(repr(r) for r in rows):
             h.update((row + "\n").encode())
     return h.hexdigest()
+
+
+def hash_for(conn, fmt=None):
+    """Pick the hasher a manifest asks for.
+
+    Anything that is not a canonical format tag is read as the v1 repr form, because a
+    manifest written before the format was recorded has a repr digest in it. Guessing
+    "canonical" for a manifest that never said so would make an old snapshot compare
+    equal only by luck.
+    """
+    canonical = bool(fmt) and str(fmt).startswith("canonical")
+    return (logical_hash_conn if canonical else legacy_repr_hash_conn)(conn)
+
 
 def logical_hash(db_path):
     """Order-independent fingerprint of every row in every table.
@@ -72,6 +140,16 @@ def logical_hash(db_path):
         return logical_hash_conn(conn)
     finally:
         conn.close()
+
+
+def legacy_repr_hash(db_path):
+    """The v1 fingerprint of a database file (see legacy_repr_hash_conn)."""
+    conn = sqlite3.connect(db_path)
+    try:
+        return legacy_repr_hash_conn(conn)
+    finally:
+        conn.close()
+
 
 def live_fingerprint(db_path):
     """Fingerprint of the live database inside one read transaction.
@@ -265,6 +343,7 @@ def snapshot(db, dest_root, files_dir=None, keep=DEFAULT_KEEP, scratch=None,
             "integrity": integrity,
             "tables": counts,
             "content_sha256": content_sha256,
+            "hash_format": HASH_FORMAT,
             "capture": {
                 "verdict": verdict,
                 "live_before_sha256": live_before,
