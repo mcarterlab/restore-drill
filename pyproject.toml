@@ -18,6 +18,10 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/mcarterlab/restore-drill"
+Issues = "https://github.com/mcarterlab/restore-drill/issues"
+
 [project.scripts]
 restore-drill = "restore_drill.cli:main"
 
