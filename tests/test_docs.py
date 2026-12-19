@@ -142,7 +142,12 @@ class ReadmeTest(unittest.TestCase):
         for line in layout:
             self.assertIn(words[total], line, "layout line is stale: %r" % line)
 
-        flat = " ".join(text.split())        # the prose wraps; the numbers still count
+        faq = os.path.join(ROOT, "docs", "FAQ.md")
+        self.assertTrue(os.path.isfile(faq), "docs/FAQ.md is missing")
+        with open(faq, encoding="utf-8") as f:
+            faq_text = f.read()
+        self.assertIn("docs/FAQ.md", text, "the README does not point at the FAQ")
+        flat = " ".join((text + " " + faq_text).split())  # prose wraps; numbers still count
         named = {int(n) for n in re.findall(r"check (\d+)", flat)}
         self.assertTrue(named, "the README never names a check number")
         self.assertTrue(max(named) <= total,

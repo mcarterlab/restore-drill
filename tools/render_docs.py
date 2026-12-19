@@ -179,6 +179,10 @@ python -m restore_drill.demo</pre>
     Captured {captured} on synthetic data. {note}<br>
     Source, tests and the manifest format:
     <a href="https://github.com/mcarterlab/restore-drill">github.com/mcarterlab/restore-drill</a>
+    &middot; questions it gets asked:
+    <a href="https://github.com/mcarterlab/restore-drill/blob/main/docs/FAQ.md">docs/FAQ.md</a>
+    &middot; every claim and its soft spots:
+    <a href="https://github.com/mcarterlab/restore-drill/blob/main/docs/REVIEW.md">docs/REVIEW.md</a>
   </footer>
 </div></body>
 </html>

@@ -5,6 +5,9 @@ tool makes, where each one is enforced, what would falsify it, and the soft spot
 already know about. Anything on that list is a conversation we want to have; anything
 *not* on it is a finding.
 
+Questions a reader tends to ask — why HMAC, why openssl, why not Litestream, what
+`capture=proven` means — are answered in [FAQ.md](FAQ.md).
+
 ## Run it before reading it
 
 ```sh

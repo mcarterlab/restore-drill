@@ -276,6 +276,10 @@ tests/          74 tests, standard library unittest
 
 ## Reviewing this repo
 
+`docs/FAQ.md` answers the questions this actually gets asked — why HMAC and not a
+signature, why openssl and not a crypto library, why not Litestream, what `capture=proven`
+does and does not prove — with the trade-off rather than a defence.
+
 `docs/REVIEW.md` lists every claim, where it is enforced, what would falsify it, and the
 soft spots we already know about — the manifest's trust model, the instant that
 `capture=proven` covers, the `repr()`-based fingerprint, the two extra passes, and the
